@@ -275,7 +275,6 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);
   else if (verdict === 'ilegible') parts.push('No pude leer tu paso. Escribilo de nuevo, o corregí la versión que te muestro abajo.');
   else parts.push(lean?.note || exact.message || 'No pude verificarlo.');
-  if (exact.domain?.length) parts.push(`Vale para x ≠ ${exact.domain.join(', ')}.`);
   if (candidate !== proposal?.paso && proposal?.paso && candidate === proposal.paso === false) parts.push(`Formalicé: ${proposal.paso}`);
   return parts.join(' ');
 }

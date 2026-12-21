@@ -78,5 +78,5 @@ body {
 
 .theorem { border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
 .theorem summary { cursor: pointer; color: var(--accent); }
-.theorem pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+.theorem pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .statement { color: var(--muted); font-size: 12px; }

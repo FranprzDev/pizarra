@@ -1,6 +1,6 @@
 import { session } from '../rec/lib.mjs';
 
-await session('/tmp/take4', async (s) => {
+await session('/tmp/take6', async (s) => {
   const p = s.page;
   const stroke = async (pts) => {
     await p.mouse.move(pts[0][0], pts[0][1]);
@@ -71,6 +71,9 @@ await session('/tmp/take4', async (s) => {
   console.log('cards-hook:', await cards());
   s.mark('beat-tools');
 
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('v');
+  await p.waitForTimeout(400);
   const sel = await selectStep(2);
   console.log('selected cards:', sel);
   await p.waitForTimeout(1500);
@@ -114,6 +117,8 @@ await session('/tmp/take4', async (s) => {
   // re-verify the closing line so the panel shows its own trace, then the theorem
   await p.evaluate(() => { try { window.__pizarraEditor.selectNone(); } catch (e) { /* noop */ } });
   await p.waitForTimeout(500);
+  await p.keyboard.press('v');
+  await p.waitForTimeout(300);
   await selectStep(2);
   await p.waitForTimeout(800);
   await p.locator('button', { hasText: 'verificar este paso con Lean' }).first().click();
