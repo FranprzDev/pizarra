@@ -40,7 +40,30 @@ export function App() {
     setSteps(ex.steps.map((text, i) => ({ id: `step-${Date.now()}-${i}`, text, status: 'idle', detail: '', kind: '', domain: '' })));
   }, []);
 
-  useEffect(() => { loadExercise(EXERCISES[0]); }, [loadExercise]);
+  // Reloading the page should not lose the exercise the student is on.
+  const STORE_KEY = 'pizarra.board.v1';
+  const restoredRef = useRef(false);
+
+  useEffect(() => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { /* ignore */ }
+    const exercise = (saved && EXERCISES.find((x) => x.id === saved.exerciseId)) || EXERCISES[0];
+    restoredRef.current = true;
+    setExercise(exercise);
+    if (saved?.steps?.length) setSteps(saved.steps);
+    else setSteps(exercise.steps.map((text, i) => ({ id: `step-${Date.now()}-${i}`, text, status: 'idle', detail: '', kind: '', domain: '' })));
+  }, []);
+
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    const timer = setTimeout(() => {
+      try {
+        const slim = steps.map(({ id, text, status, detail, kind, domain, at, candidate }) => ({ id, text, status, detail, kind, domain, at, candidate }));
+        localStorage.setItem(STORE_KEY, JSON.stringify({ exerciseId: exercise.id, steps: slim }));
+      } catch (e) { /* storage full or blocked */ }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [steps, exercise.id]);
 
   // Boot Lean in the background: the first check should not pay for the download.
   useEffect(() => {
