@@ -183,7 +183,7 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
   if (proposal?.notas) parts.push(proposal.notas);
   if (verdict === 'verificado') parts.push('El kernel de Lean aceptó el paso.');
   else if (verdict === 'rechazado') {
-    if (exact.ok === false && exact.kind !== 'unsupported') parts.push(`${exact.message}.`);
+    if (exact.ok === false && exact.kind !== 'unsupported') parts.push(`${exact.message.charAt(0).toUpperCase()}${exact.message.slice(1)}.`);
     parts.push(`Lean no lo acepta${lean?.error ? `: ${lean.error}` : ''}.`);
   }
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);

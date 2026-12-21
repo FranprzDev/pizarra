@@ -134,6 +134,8 @@ export function App() {
   };
 
   const selectedStep = steps.find((s) => s.id === selected) || null;
+  const lastVerdict = [...events].reverse().find((e) => e.type === 'verdict')?.verdict || null;
+  const guardedKernel = lastVerdict === 'rechazado' && events.some((e) => e.tool === 'guardia');
 
   return (
     <div className="app" style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
@@ -210,21 +212,31 @@ export function App() {
           )}
 
           <ol className="trace">
-            {events.map((event, i) => (
+            {events.map((event, i) => {
+              // When the guard rejects the step, the kernel line cannot stay
+              // green: it accepted the formalised version, not what the student
+              // wrote. The trace has to tell the same story as the card.
+              const shadowed = guardedKernel && event.tool === 'kernel de Lean' && event.ok === true;
+              const ok = shadowed ? null : event.ok;
+              const detail = shadowed
+                ? 'aceptado sobre la versión formalizada, no sobre el paso escrito'
+                : event.detail;
+              return (
               <li key={i} className={`event ${event.type}`}>
                 {event.type === 'tool' && (
                   <>
                     <span className="tool">{event.tool}</span>
-                    <span className={event.ok === false ? 'bad' : event.ok === null ? 'muted' : 'good'}>
-                      {event.ok === false ? '✗' : event.ok === null ? '·' : '✓'}
+                    <span className={ok === false ? 'bad' : ok === null ? 'muted' : 'good'}>
+                      {ok === false ? '✗' : ok === null ? '·' : '✓'}
                     </span>
-                    <span className="detail">{event.detail}</span>
+                    <span className="detail">{detail}</span>
                   </>
                 )}
                 {event.type === 'verdict' && <span className="verdict">{event.explanation}</span>}
                 {event.type === 'start' && <span className="muted">verificando <code>{event.step}</code></span>}
               </li>
-            ))}
+              );
+            })}
           </ol>
 
           {selectedStep?.lean?.theorem && (
