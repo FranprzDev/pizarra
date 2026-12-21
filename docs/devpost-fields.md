@@ -46,7 +46,7 @@ Three layers. The first is the reading: the strokes of a handwritten line are ra
 
 The third is the kernel layer, which compiles every step into a theorem over integer coefficient lists, with a small prelude that gives Lean `padd`, `pmul`, `pderiv` and `peval`. The kernel recomputes the arithmetic itself and closes the goal with `decide`, or with `omega` for linear equation steps, where the previous line becomes the hypothesis. Mathlib is not involved, which is what makes the runtime small enough to run in a browser.
 
-The agent is a bounded loop: formalise with a model on Workers AI, call the exact engine, call the kernel, read the kernel's own error, and retry the formalisation at most twice. It never retries the mathematics. If the exact engine already rejected what the student wrote, a repair may change notation but the verdict stays rejected, so the loop cannot launder a wrong step into a verified one. Every tool call is printed in a panel next to the canvas.
+The agent is a bounded loop with a small set of tools the model can ask for: the exact engine, the kernel, and the rule that checks whether a step follows from the previous one. The trace shows which tool it asked for and what came back. It reads the kernel's own error and retries the formalisation at most twice, and it never retries the mathematics. If the exact engine already rejected what the student wrote, a repair may change notation but the verdict stays rejected, so the loop cannot launder a wrong step into a verified one. Every tool call is printed in a panel next to the canvas.
 
 ### Challenges we ran into
 

@@ -31,7 +31,7 @@ Pizarra separates three jobs that AI tutors usually collapse into one.
 
 **The translation.** Students write in prose, half notation and typos. A language model, running on Cloudflare Workers AI, reads the step and returns JSON with the canonical form, constrained by a system prompt that forbids changing the numbers or the meaning. The canonical form is shown to the student, because the canonical form is what was checked.
 
-**The explanation.** When a step fails, the model reads the checker's own message and turns it into a sentence. It can repair the formalization at most twice, and the panel next to the canvas shows every tool call in order: formalize, exact engine, kernel, repair, verdict.
+**The explanation.** When a step fails, the model reads the checker's own message and turns it into a sentence. It can repair the formalization at most twice, and the panel next to the canvas shows every tool call in order, including which tool the model asked for and what came back.
 
 The rule that holds it together: the model cannot produce a verdict. There are five outcomes, and the interface names the checker behind each one: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, illegible when what the kernel checked was the model's rewrite of a step the engine could not read, or not verified. Where a checker cannot reach a step, the tool says so instead of filling the gap with a sentence.
 

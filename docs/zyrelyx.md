@@ -48,7 +48,7 @@ Four decisions a judge may want to argue with:
 
 ## Model and tool integration
 
-One model, three jobs, each with a schema and a cap: canonicalize the step into the parser's grammar, declare its type, and produce one line of context. On a kernel rejection it gets the kernel's message and at most one more attempt. There is no free-form tool-calling surface: the tools are fixed, and the loop decides when to call them.
+One model, and a small fixed set of tools it can ask for: `check_exact` (the engine, instant), `check_kernel` (the only one that can return a verdict) and `rules` (whether the step follows from the previous one). The trace shows which tool the model asked for and what came back, so the choice is auditable rather than implicit. `?agent=deterministic` restores a fixed pipeline, and that same pipeline answers whenever the model picks no tool or the call fails, so the checkers keep working without a model. On a kernel rejection the model gets the kernel's message and at most one more attempt, and a repair cannot launder a wrong step: if the engine already rejected what the student wrote, the verdict stays rejected.
 
 The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast` on Cloudflare Workers AI, called from the Worker with `temperature: 0`, `max_tokens: 400`, the last eight messages and a 4000-character cap per message. `GET /api/health` reports the model name.
 

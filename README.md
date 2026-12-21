@@ -60,13 +60,13 @@ The page sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embed
 
 ## What the agent does
 
-1. One model call reads the step and returns JSON: the canonical step, its type, and one line of context. The prompt fixes the grammar and forbids changing the numbers or the meaning.
-2. The exact engine checks the canonical step. If the engine cannot parse it, the loop falls back to the student's raw text, so a bad formalisation never hides a correct step.
-3. The Lean kernel checks the theorem for that step, with the previous step in scope.
-4. If the kernel rejects it, the model gets the kernel's message and at most two attempts to fix the formalisation. A repair never touches the student's text, and it cannot launder a wrong step: when the exact engine already rejected what the student wrote, the verdict stays rejected.
-5. The result is one of five verdicts: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, illegible (the engine could not read the step and what the kernel checked was the model's rewrite, so no green card), or not verified.
+The agent has a small set of tools, and the model chooses which one to run: `check_exact` (the exact engine, instant), `check_kernel` (the Lean kernel, the only tool that can return a verdict) and `rules` (whether the step follows from the previous one). The trace prints the choice and the answer, so the orchestration is visible instead of being described.
 
-If Workers AI is unreachable or its daily quota is spent, the trace says `sin modelo` and the loop keeps checking the raw step with both checkers. Verification does not depend on the model being alive.
+1. One model call reads the step and returns JSON: the canonical step, its type, and one line of context. The prompt fixes the grammar and forbids changing the numbers or the meaning.
+2. The model asks for a tool. The exact engine answers in about a millisecond; the kernel decides. If the engine cannot parse the formalisation, the loop falls back to the student's raw text, so a bad formalisation never hides a correct step.
+3. If the kernel rejects the step, the model gets the kernel's message and at most two attempts to fix the formalisation. A repair never touches the student's text, and it cannot launder a wrong step: when the exact engine already rejected what the student wrote, the verdict stays rejected.
+4. The result is one of five verdicts: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, illegible (the engine could not read the step and what the kernel checked was the model's rewrite, so no green card), or not verified.
+5. With `?agent=deterministic`, or whenever the model asks for no tool or the call fails, a fixed pipeline runs the same checks in order. Verification does not depend on the model being alive.
 
 The design and the failure paths are in [docs/architecture.md](docs/architecture.md).
 
