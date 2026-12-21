@@ -31,7 +31,7 @@ export const STATUS_LABEL = {
   idle: 'sin verificar',
   running: 'verificando…',
   ok: 'verificado por Lean',
-  exact: 'verificado exacto',
+  exact: 'exacto',
   fail: 'no se sostiene',
   unsupported: 'fuera del alcance',
   given: 'enunciado',

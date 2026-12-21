@@ -79,9 +79,9 @@ The takes were made with Playwright against the deployed app (`rec/a.mjs`, `rec/
 
 ---
 
-## Cut as recorded, long cut (2:18)
+## Cut as recorded, long cut (2:22)
 
-The long cut is the entry's main video: `media/pizarra-demo-2min.mp4`, 2:18, 1600x900, English narration, Spanish interface. The 61 s cut above stays as the short backup. Same rules as the take: real run of the deployed app, no mockups, the honest edge kept in.
+The long cut is the entry's main video: `media/pizarra-demo-2min.mp4`, 2:22, 1600x900, English narration, Spanish interface. The 61 s cut above stays as the short backup. Same rules as the take: real run of the deployed app, no mockups, the honest edge kept in.
 
 Footage was recorded with Playwright against `https://pizarra.franutn23.workers.dev` (scripts in `tools/rec2/`), slowed to 0.85x so the interface can be read, and cut with ffmpeg. Narration is six plus one clips, one per beat.
 
@@ -90,15 +90,17 @@ Footage was recorded with Playwright against `https://pizarra.franutn23.workers.
 | 0:00–0:05 | title card: Pizarra, every step checked, the deployed URL | none |
 | 0:05–0:17 | the limit exercise: `verificar todo`, the three steps turning green, the trace filling with `eligió check_exact` and `kernel de Lean` | hook |
 | 0:17–0:35 | the closing step selected: the trace names the tool the model asked for, then the kernel, then `lo pide la regla del producto: el verde lo da el kernel` | tools |
-| 0:35–1:01 | the despeje exercise: the answer `2 = x` drawn with the pen, the reading bar showing what it recognised, the card typeset in the place of the strokes, verified green | pen |
-| 1:01–1:18 | a typed line `(x-1)/(x-1) = 1`: true, and it does not follow. Amber card `no se sigue del paso anterior`, same words in the trace | reject |
-| 1:18–1:37 | the closing step verified again and `ver el teorema que verificó el kernel` opened: `theorem paso_2 : Pz.peval [2, 1] 2 * 1 = Pz.peval [1] 2 * 4 := by decide` | edge |
-| 1:37–2:00 | the model call blocked for this take (caption on screen says so): `sin modelo`, `el modelo no eligió ninguna herramienta: se verifica igual`, the exact engine and the kernel still decide, all three cards green | nomodel |
-| 2:00–2:12 | the board, the amber step still there, the green chain above it | close |
-| 2:12–2:18 | end card: repo URL, MIT | none |
+| 0:35–1:02 | the despeje exercise: the answer `2 = x` drawn with the pen, the reading bar showing what it recognised, the card typeset in the place of the strokes, verified green | pen |
+| 1:02–1:19 | a typed line `(x-1)/(x-1) = 1`: true, and it does not follow. Amber card `no se sigue del paso anterior`, same words in the trace | reject |
+| 1:19–1:42 | the closing step verified again and `ver el teorema que verificó el kernel` opened: `theorem paso_2 : Pz.peval [2, 1] 2 * 1 = Pz.peval [1] 2 * 4 := by decide` | edge |
+| 1:42–2:04 | the model call blocked for this take (caption on screen says so): `sin modelo`, `el modelo no eligió ninguna herramienta: se verifica igual`, the exact engine and the kernel still decide, all three cards green | nomodel |
+| 2:04–2:16 | the board, the amber step still there, the green chain above it | close |
+| 2:16–2:22 | end card: repo URL, MIT | none |
 
 What the cut claims, checked against the build it shows:
 
 - The pen beat is the real `/api/recognize` call on a real stroke: the bar says `2 = x` with `alta` before anything is verified. The handwriting in the take is drawn with a mouse, which is harder than a finger; the reading that landed is the one in the cut.
 - The edge beat shows the theorem the kernel actually checked: `Pz.peval` and `Pz.pmul` with `decide`, which is the evaluation and the factorisation, not a formal epsilon-delta limit. The limit value itself comes from the exact engine's rule, and the narration says so.
 - The fallback beat blocks the model call on purpose so the fallback can be filmed; the caption on screen says exactly that. The code path is the real one: with the model unreachable, the deterministic pipeline answers and the checkers still decide.
+
+- The card label follows the checker that decided. A green card accepted by the kernel reads `verificado por Lean`; when the exact engine confirms a step the kernel cannot decide, the card reads `exacto`, not "verificado". The cut was re-recorded on the build that carries that label and the header line `cada paso, decidido por el kernel de Lean 4 o por el motor exacto`.

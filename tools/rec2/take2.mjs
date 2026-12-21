@@ -1,6 +1,6 @@
 import { session } from '../rec/lib.mjs';
 
-await session('/tmp/take6', async (s) => {
+await session('/tmp/take8', async (s) => {
   const p = s.page;
   const stroke = async (pts) => {
     await p.mouse.move(pts[0][0], pts[0][1]);

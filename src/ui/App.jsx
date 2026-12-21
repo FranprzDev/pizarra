@@ -342,7 +342,7 @@ export function App() {
       <header className="bar">
         <div className="brand">
           <span className="logo">Pizarra</span>
-          <span className="tagline">cada paso, verificado por el kernel de Lean 4</span>
+          <span className="tagline">cada paso, decidido por el kernel de Lean 4 o por el motor exacto</span>
         </div>
         <div className="controls">
           <select value={exercise.id} onChange={(e) => loadExercise(EXERCISES.find((x) => x.id === e.target.value))}>

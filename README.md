@@ -6,7 +6,7 @@ Pizarra is a canvas for a first calculus course. The student solves the exercise
 
 ![Pizarra: every step, checked](assets/pizarra-cover.png)
 
-[Demo, 2:18: the pen, a rejected step, the tool choice, and what the kernel actually proves](media/pizarra-demo-2min.mp4) - a real run of the deployed app, recorded with Playwright. [Short cut, 61 s](media/pizarra-demo.mp4) is the same app in less time.
+[Demo, 2:22: the pen, a rejected step, the tool choice, and what the kernel actually proves](media/pizarra-demo-2min.mp4) - a real run of the deployed app, recorded with Playwright. [Short cut, 61 s](media/pizarra-demo.mp4) is the same app in less time.
 
 Live app: https://pizarra.franutn23.workers.dev
 

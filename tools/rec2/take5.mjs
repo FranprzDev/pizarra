@@ -2,7 +2,7 @@ import { session } from '../rec/lib.mjs';
 
 // The model call is cut off for this take: the app has to keep checking with
 // the checkers alone, and the trace has to say so.
-await session('/tmp/take5', async (s) => {
+await session('/tmp/take9', async (s) => {
   const p = s.page;
   await p.route('**/api/agent', (route) => route.abort('failed'));
   await s.boot();
