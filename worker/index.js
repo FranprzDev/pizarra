@@ -159,28 +159,42 @@ export default {
         return json({ error: 'invalid message' }, 400);
       }
       const model = MODELS[body.model] || MODEL;
-      const fingerprint = await sha256(JSON.stringify({ model, messages }));
+      // Tool calling: the page sends the tool schemas it can execute, the model
+      // picks which one to run. The tools themselves run in the page, where the
+      // exact engine and the kernel live.
+      const tools = Array.isArray(body.tools) ? body.tools.slice(0, 8) : null;
+      const fingerprint = await sha256(JSON.stringify({ model, messages, tools }));
       const cacheKey = new Request(`${url.origin}/__cache/agent/${fingerprint}`);
       const cached = await caches.default.match(cacheKey);
       if (cached) {
-        const text = await cached.text();
-        return json({ text, model, cached: true });
+        const stored = await cached.text();
+        // Entries hold both the prose and the tool calls; a hit must return both.
+        try {
+          const parsed = JSON.parse(stored);
+          return json({ text: parsed.text || '', tool_calls: parsed.tool_calls || null, model, cached: true });
+        } catch {
+          return json({ text: stored, tool_calls: null, model, cached: true });
+        }
       }
       // The model is a helper, not the judge: retry twice, then let the client
       // carry on with the exact engine and the kernel.
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          const result = await env.AI.run(model, {
+          const payload = {
             messages,
-            max_tokens: 400,
+            max_tokens: 500,
             temperature: 0,
-            response_format: { type: 'json_object' },
-          });
+          };
+          if (tools?.length) { payload.tools = tools; payload.tool_choice = body.tool_choice || 'auto'; }
+          else payload.response_format = { type: 'json_object' };
+          const result = await env.AI.run(model, payload);
           const raw = typeof result === 'string' ? result : result?.response ?? '';
           const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
-          ctx.waitUntil(caches.default.put(cacheKey, new Response(text, { headers: { 'cache-control': 'max-age=86400' } })));
-          return json({ text, model, attempt: attempt + 1 });
+          const toolCalls = Array.isArray(result?.tool_calls) ? result.tool_calls : null;
+          const bodyOut = JSON.stringify({ text, tool_calls: toolCalls });
+          ctx.waitUntil(caches.default.put(cacheKey, new Response(bodyOut, { headers: { 'cache-control': 'max-age=86400' } })));
+          return json({ text, tool_calls: toolCalls, model, attempt: attempt + 1 });
         } catch (err) {
           lastError = err;
           await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));

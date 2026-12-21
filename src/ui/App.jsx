@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Tldraw, createShapeId } from 'tldraw';
 import { StepShapeUtil } from './StepShape.jsx';
 import { LeanKernel } from '../lean/client.js';
-import { verifyStep } from '../agent/agent.js';
+import { verifyStep, verifyStepWithTools } from '../agent/agent.js';
 import { dictation } from './dictation.js';
 import { EXERCISES } from './exercises.js';
 
@@ -119,7 +119,10 @@ export function App() {
     patch(id, { status: 'running', detail: '', kind: '' });
     setEvents([]);
     try {
-      const result = await verifyStep({
+      // Tool calling is the default now; the deterministic pipeline stays as an
+      // escape hatch (?agent=deterministic) and as the model's own fallback.
+      const runner = /(^|[?&])agent=deterministic(&|$)/.test(location.search) ? verifyStep : verifyStepWithTools;
+      const result = await runner({
         step: step.text,
         prev,
         mode: exercise.mode,
@@ -146,9 +149,9 @@ export function App() {
       const status = isGiven ? 'given' : jumps ? 'discontinuo' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : result.verdict === 'ilegible' ? 'unreadable' : 'unsupported';
       patch(id, {
         status,
-        kind: result.exact.kind,
+        kind: result.exact?.kind || '',
         detail: result.explanation,
-        domain: result.exact.domain?.length ? `vale para x ≠ ${result.exact.domain.join(', ')}` : '',
+        domain: result.exact?.domain?.length ? `vale para x ≠ ${result.exact.domain.join(', ')}` : '',
         lean: result.lean,
         candidate: result.candidate,
       });
