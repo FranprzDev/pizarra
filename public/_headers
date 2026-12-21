@@ -1,16 +1,11 @@
-/index.html
-  Cache-Control: no-store
+# COOP/COEP live only in this one rule: a second matching rule makes the header
+# arrive twice and the browser then drops the isolation (and SharedArrayBuffer).
+/* 
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
 
-/
+/index.html
   Cache-Control: no-store
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: credentialless
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-
-/*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: credentialless
