@@ -37,6 +37,7 @@ export function App() {
   useEffect(() => {
     const kernel = new LeanKernel();
     kernelRef.current = kernel;
+    setKernelState('booting');
     kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch(() => setKernelState('failed'));
     return () => kernelRef.current = null;
   }, []);
@@ -133,7 +134,9 @@ export function App() {
           </select>
           <button onClick={toggleMic} className={mic === 'on' ? 'on' : ''}>{mic === 'on' ? 'escuchando…' : 'dictar'}</button>
           <button onClick={verifyAll} className="primary">verificar todo</button>
-          <span className={`kernel ${kernelState}`}>{kernelState === 'ready' ? 'Lean listo' : kernelState === 'booting' ? (progress?.text || 'arrancando Lean…') : kernelState === 'failed' ? 'Lean no arrancó' : 'Lean frío'}</span>
+          <span className={`kernel ${kernelState}`}>
+            {kernelState === 'ready' ? 'kernel listo' : kernelState === 'booting' ? (progress?.text ? `${progress.text} ${Math.round((progress.fraction || 0) * 100)}%` : 'arrancando el kernel…') : kernelState === 'failed' ? 'el kernel no arrancó' : 'kernel frío'}
+          </span>
         </div>
       </header>
 

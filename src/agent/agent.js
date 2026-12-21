@@ -5,6 +5,11 @@
 
 import { buildLeanFile } from '../lean/codegen.js';
 import { checkExact } from '../engine/steps.js';
+import { parseStep } from '../engine/parse.js';
+
+const parses = (text) => {
+  try { parseStep(text); return true; } catch { return false; }
+};
 
 const SYSTEM = `Sos el formalizador de Pizarra, una pizarra para Análisis Matemático I.
 Recibís un paso escrito por un alumno, en castellano o en notación suelta, y devolvés SOLO un objeto JSON:
@@ -15,7 +20,17 @@ Reglas:
 - Potencias con ^. Paréntesis explícitos cuando hacen falta.
 - Nunca cambies los números ni el sentido del paso: si el alumno escribió algo falso, el paso canónico tiene que seguir siendo falso.
 - Si el paso ya está en notación canónica, devolvelo igual.
-- No agregues explicaciones fuera del JSON.`;
+- No agregues explicaciones fuera del JSON.
+
+Ejemplos:
+Alumno: "el limite cuando equis tiende a 2 de equis al cuadrado menos 4 sobre equis menos 2 es igual a 4"
+{"paso": "lim x->2 (x^2-4)/(x-2) = 4", "tipo": "limit", "notas": "Límite de un cociente con indeterminación 0/0."}
+
+Alumno: "la derivada de equis al cubo menos tres equis al cuadrado mas dos equis es tres equis al cuadrado menos seis equis mas dos"
+{"paso": "d/dx (x^3-3x^2+2x) = 3x^2-6x+2", "tipo": "derivative", "notas": "Derivada de un polinomio."}
+
+Alumno: "dos equis mas tres igual a siete"
+{"paso": "2x+3 = 7", "tipo": "equation", "notas": "Ecuación lineal."}`;
 
 const REPAIR = `El kernel de Lean rechazó el paso formalizado. Reescribí la formalización sin cambiar el sentido matemático del paso original.
 Devolvé SOLO el mismo objeto JSON.`;
@@ -50,14 +65,29 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
   let candidate = step;
   let proposal = null;
 
+  // What the student actually wrote is what gets judged. If the exact engine can
+  // already tell that the step is false, no later repair may turn it green: the
+  // repair may fix the notation, never the maths.
+  const originalExact = checkExact(step, prev);
+  const definite = originalExact.ok === false && originalExact.kind !== 'unsupported';
+
   try {
     const text = await askModel([
       { role: 'system', content: SYSTEM },
       { role: 'user', content: `Paso del alumno: ${step}\nPaso anterior: ${prev || '(ninguno)'}` },
     ], fetchImpl);
     proposal = parseJson(text);
-    log({ tool: 'formalizar', ok: Boolean(proposal), detail: proposal?.paso || text.slice(0, 200) });
-    if (proposal?.paso) candidate = proposal.paso;
+    if (proposal?.paso && !parses(proposal.paso)) {
+      log({ tool: 'formalizar', ok: false, detail: `la formalización no se puede leer: ${proposal.paso}` });
+      const retry = await askModel([
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: `Paso del alumno: ${step}\nEscribí el paso canónico con esta notación exacta: lim x->2 (x^2-4)/(x-2) = 4, d/dx (x^3) = 3x^2, int (x) dx = x^2/2+C, 2x+3 = 7. Solo JSON.` },
+      ], fetchImpl).catch(() => '');
+      const second = parseJson(retry);
+      if (second?.paso && parses(second.paso)) proposal = second;
+    }
+    log({ tool: 'formalizar', ok: Boolean(proposal?.paso && parses(proposal.paso)), detail: proposal?.paso || text.slice(0, 200) });
+    if (proposal?.paso && parses(proposal.paso)) candidate = proposal.paso;
   } catch (err) {
     log({ tool: 'formalizar', ok: false, detail: `sin modelo: ${err.message}` });
   }
@@ -113,6 +143,11 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
       ], fetchImpl);
       const repaired = parseJson(text);
       if (repaired?.paso && repaired.paso !== candidate) {
+        const repairedExact = checkExact(repaired.paso, prev);
+        if (definite && repairedExact.ok) {
+          log({ tool: 'reintento', ok: false, detail: 'la reparación cambiaría el sentido del paso: se mantiene el rechazo' });
+          break;
+        }
         proposal = repaired;
         candidate = repaired.paso;
         log({ tool: 'reintento', ok: true, detail: candidate });
@@ -123,8 +158,14 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
     break;
   }
 
-  const verdict = lean?.ok === true ? 'verificado' : lean?.ok === false ? 'rechazado' : exact.ok ? 'exacto' : 'sin verificar';
-  const explanation = buildExplanation({ verdict, exact, lean, candidate, proposal });
+  let verdict = lean?.ok === true ? 'verificado' : lean?.ok === false ? 'rechazado' : exact.ok ? 'exacto' : 'sin verificar';
+  if (definite && (verdict === 'verificado' || verdict === 'exacto')) {
+    // The kernel may have accepted a repaired formalisation of a step that is
+    // false as written. The student hears about their own step.
+    verdict = 'rechazado';
+    log({ tool: 'guardia', ok: false, detail: 'el paso escrito es falso: no se puede verificar una versión corregida' });
+  }
+  const explanation = buildExplanation({ verdict, exact: definite && verdict === 'rechazado' ? originalExact : exact, lean, candidate, proposal });
   emit('done', { verdict });
   return { verdict, candidate, exact, lean, proposal, explanation, trace, attempts };
 }
@@ -133,7 +174,10 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
   const parts = [];
   if (proposal?.notas) parts.push(proposal.notas);
   if (verdict === 'verificado') parts.push('El kernel de Lean aceptó el paso.');
-  else if (verdict === 'rechazado') parts.push(`Lean no lo acepta: ${lean.error || 'el teorema no se sostiene'}.`);
+  else if (verdict === 'rechazado') {
+    if (exact.ok === false && exact.kind !== 'unsupported') parts.push(`${exact.message}.`);
+    parts.push(`Lean no lo acepta${lean?.error ? `: ${lean.error}` : ''}.`);
+  }
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);
   else parts.push(lean?.note || exact.message || 'No pude verificarlo.');
   if (exact.domain?.length) parts.push(`Vale para x ≠ ${exact.domain.join(', ')}.`);

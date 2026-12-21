@@ -12,6 +12,11 @@ export class LeanKernel {
     this.busy = Promise.resolve();
     this.state = 'cold'; // cold | booting | ready | failed
     this.progress = null;
+    // Every message from the kernel carries this id. Comparing contentWindow
+    // identities is unreliable for srcdoc iframes: the window object the parent
+    // stored can be replaced when the document loads, and then every message
+    // looks like it came from a stranger.
+    this.id = `kernel-${Math.random().toString(36).slice(2, 10)}`;
   }
 
   /** Boot Lean ahead of the first check, so the first step does not wait. */
@@ -27,8 +32,8 @@ export class LeanKernel {
       this.frame = iframe;
 
       const onMessage = (ev) => {
-        if (ev.source !== iframe.contentWindow) return;
         const msg = ev.data || {};
+        if (msg.kernel !== this.id) return;
         if (msg.type === 'iframe_ready') {
           this.state = 'ready';
           resolve(this);
@@ -38,7 +43,7 @@ export class LeanKernel {
         }
       };
       window.addEventListener('message', onMessage);
-      iframe.srcdoc = hostDocument(this.assets);
+      iframe.srcdoc = hostDocument(this.assets, this.id);
     });
     return this.ready;
   }
@@ -68,8 +73,8 @@ export class LeanKernel {
       };
       const timer = setTimeout(() => finish(reject, new Error('Lean tardó demasiado')), timeoutMs);
       const onMessage = (ev) => {
-        if (ev.source !== iframe.contentWindow) return;
         const msg = ev.data || {};
+        if (msg.kernel !== this.id) return;
         if (msg.type === 'stage') this.progress?.(msg);
         else if (msg.type === 'stdout') {
           const line = String(msg.data || '').trim();
@@ -95,11 +100,12 @@ export class LeanKernel {
 }
 
 /** The iframe document: loads the Lean WASM build and runs one file per message. */
-function hostDocument(assets) {
+function hostDocument(assets, kernelId) {
   return `<!doctype html><meta charset="utf-8"><body><script>
+const KERNEL = ${JSON.stringify(kernelId)};
 let library = [];
 let running = false;
-function post(type, data) { parent.postMessage(Object.assign({ type }, data), '*'); }
+function post(type, data) { parent.postMessage(Object.assign({ type, kernel: KERNEL }, data), '*'); }
 function parseTar(data) {
   const files = []; const dec = new TextDecoder(); let off = 0;
   while (off + 512 <= data.length) {
@@ -185,12 +191,13 @@ function startModule(job) {
   script.onerror = () => { running = false; post('error', { data: 'no pude cargar lean.js' }); };
   document.body.appendChild(script);
 }
+const libReady = loadLibrary().catch((e) => { post('error', { data: String((e && e.message) || e) }); throw e; });
 window.addEventListener('message', async (event) => {
   const job = event.data || {};
   if (job.type !== 'run' || running) return;
   running = true;
   try {
-    if (!library.length) await loadLibrary();
+    await libReady;
     startModule(job);
   } catch (e) {
     running = false;
