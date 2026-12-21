@@ -6,10 +6,10 @@ Ordered by impact. Each item says why it matters for the score, not just that it
 
 The kernel works, and the numbers are now measured: 70 MB of WebAssembly in 6 to 11 seconds on a cold browser, and the kernel ready about a second after the assets are cached. After the first load it is not a factor.
 
-Two things still make the first load a risk, and both are about judges rather than code:
+The kernel boots and verifies: on a clean load the header goes from `arrancando el kernel…` to `kernel listo`, and the three steps of the first exercise come back `verificado por Lean`. What is left is the weight of that first load, and it is about judges rather than code:
 
-- A judge who opens the demo on a phone, or on a hotel connection, waits for 70 MB plus a 74 MB snapshot before the first kernel verdict. That is a minute or more of a page that looks like it is doing nothing, and it is the moment where a submission gets closed. The header does show progress, which helps; a shorter path for the first verdict would help more.
-- In a headless cloud browser the kernel did not finish initialising: the page went from `arrancando el kernel…` to `el kernel no arrancó` in about twenty-five seconds, and booting the same worker by hand downloaded 70.5 MB in five seconds, imported `lean.js`, and then went silent for forty seconds. That browser is not what a judge uses, but it is worth knowing that the boot is sensitive to the environment, and it is the reason the video should be recorded on a normal browser with a display.
+- A judge who opens the demo on a phone, or on a hotel connection, waits for 70 MB plus a 74 MB snapshot before the first kernel verdict. That is a minute or more of a page that looks like it is doing nothing, and it is the moment where a submission gets closed. The header does show the download and the compile as they happen, which helps; a shorter path to the first verdict would help more.
+- The boot used to hang in a silent way, and the fix is worth keeping in mind: the runtime is threaded, Emscripten spawns its pthread workers from the script it was loaded from, and inside a blob worker that URL is the blob. They failed to load, the pool never became ready, and `onRuntimeInitialized` never ran. The worker now hands Emscripten a blob URL of `lean.js`, and the pool comes up in about two seconds. If the runtime artifacts ever change, that is the first thing to check.
 
 Nothing to fix in the product for the entries; the video script already pre-warms the kernel before the first take so no shot includes the download.
 

@@ -1,6 +1,6 @@
 # Video script
 
-One cut, 2:55, English voiceover, Spanish interface on screen. It serves both entries: ForgeHacks allows up to three minutes and Zyrelyx asks for a technical walkthrough, and this covers the architecture in the trace and theorem beats.
+One cut, 2:55 of material for a 3:00 limit, English voiceover, Spanish interface on screen. The dictation beat is out of the cut: it needs a microphone, and it is not filmed anywhere it has not been tested. It serves both entries: ForgeHacks allows up to three minutes and Zyrelyx asks for a technical walkthrough, and this covers the architecture in the trace and theorem beats.
 
 Record it after the kernel boots in the browser you will record on. Pre-warm it before the first take: open the page, wait for `kernel listo`, then start recording, so no shot includes a download. If the first load is part of the story, say the number instead of showing the wait.
 
@@ -16,13 +16,13 @@ Rules for the take: every shot is a real run, no mockups, no cuts that hide a fa
 
 ## 0:15 – 0:35 What it is
 
-**On screen.** The canvas, empty exercise. Type step one of the limit: `(x^2-4)/(x-2) = (x-2)(x+2)/(x-2)`. It lands as a card and turns green with `✓ identidad`. Type the second, green. Type the third with a wrong value, red, with the reason.
+**On screen.** The canvas, empty exercise. Type step one of the limit: `(x^2-4)/(x-2) = (x-2)(x+2)/(x-2)`. It lands as a card labelled `IDENTITY` and turns green with `verificado por Lean`. Type the second, green. Type the third with a wrong value, red, with the reason.
 
 **Voice.** "A canvas for Análisis Matemático I. Every step is a card, and every card is decided the moment you write it. Two things decide: an exact engine that runs in the browser, and the Lean 4 kernel. A language model reads what you typed and formalises it. It never decides whether you are right."
 
 ## 0:35 – 1:05 The engine
 
-**On screen.** Fix the wrong value, the card turns green. Open the side panel and point at the trace: `formalizar`, `motor exacto`, `kernel de Lean`, verdict. Then edit an earlier card and show the verdicts update.
+**On screen.** Click the wrong card: its step loads into the composer at the bottom and the button reads `actualizar paso`. Fix the value there, press it, and the same card turns green. Open the side panel and point at the trace: `formalizar`, `motor exacto`, `kernel de Lean`, verdict. Then select the middle card, break it on purpose, press `actualizar paso`, and show it turn red while the rest of the canvas stays put.
 
 **Voice.** "The first checker is exact arithmetic: rational numbers, no floating point, no sampling. Identities, derivatives, primitives, limits, linear equations. It answers in about a millisecond, with no network, and it also tells you where the equality holds: this one is valid for x different from 2."
 
@@ -32,19 +32,13 @@ Rules for the take: every shot is a real run, no mockups, no cuts that hide a fa
 
 **Voice.** "The second checker is the real Lean 4 kernel, compiled to WebAssembly and running in a worker in the page. Every step becomes a theorem. For equations, Lean proves that the previous line implies this one, with omega. For identities, derivatives and primitives, the kernel recomputes the arithmetic itself and compares. This is the theorem it proved for the last step. The model did not write it and could not have faked it."
 
-## 1:45 – 2:05 The honest edge
+## 1:45 – 2:10 The honest edge
 
-**On screen.** Go back to the canvas. Add a step with a derivative of a quotient, or `sin(x)` in the step. The card comes back marked as outside Lean's reach, with the engine's verdict standing and the reason in the panel.
+**On screen.** Go back to the canvas. Add the step `d/dx (sin(x)) = cos(x)`. The card comes back labelled `DERIVATIVE` and `fuera del alcance`, and the panel shows why: `motor exacto ✗ no puedo comparar esta expresión de forma exacta` and `kernel de Lean · la capa Lean no cubre esta derivada`. Hold on the two lines long enough to read them.
 
-**Voice.** "Lean core does not know analysis, and Pizarra does not pretend otherwise. When a step is outside what the kernel can state, the card says so, and the engine's answer stands on its own. The line between the two is drawn on screen, not hidden."
+**Voice.** "Here is what happens when Pizarra does not know. A derivative of a sine, and neither checker can decide it: the exact engine has no symbolic sine to compare, and Lean core does not know analysis. So the card says so. No verdict, no green, no invented answer. The line between what it can prove and what it cannot is drawn on screen, not hidden behind a confident sentence."
 
-## 2:05 – 2:20 Dictation
-
-**On screen.** Press "dictar", say in Spanish: "la derivada de equis al cubo menos tres equis al cuadrado es tres equis al cuadrado menos seis equis". The text lands in the composer, add it, the card is checked.
-
-**Voice.** "Students type Spanish, not Lean. Dictation maps speech to notation with a fixed grammar, no model in that path, so a dictated step can never become something the student did not say."
-
-## 2:20 – 2:40 The fallback
+## 2:10 – 2:40 The fallback
 
 **On screen.** Block the model call in the browser (DevTools, offline for `/api/agent`), then verify a step. The trace shows `sin modelo`, and the card still gets its verdict from the engine and the kernel.
 
