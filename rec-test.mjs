@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ args: ['--enable-features=SharedArrayBuffer'] });
+const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, recordVideo: { dir: '/tmp/vid', size: { width: 1600, height: 900 } } });
+const page = await ctx.newPage();
+await page.goto('https://pizarra.franutn23.workers.dev/?rec=1', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.kernel', { timeout: 20000 }).catch(() => {});
+const t0 = Date.now();
+await page.waitForFunction(() => document.body.innerText.includes('kernel listo'), null, { timeout: 90000 }).catch((e) => console.log('kernel wait failed', e.message));
+console.log('kernel ready in', Math.round((Date.now() - t0) / 1000), 's');
+await page.waitForTimeout(3000);
+const video = page.video();
+await ctx.close();
+await browser.close();
+console.log('video', await video.path());

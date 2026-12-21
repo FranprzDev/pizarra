@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+await page.goto('https://pizarra.franutn23.workers.dev/?dbg=' + Date.now(), { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__pizarraEditor, null, { timeout: 30000 });
+await page.waitForTimeout(3000);
+const boxes = await page.evaluate(() => window.__pizarraEditor.getCurrentPageShapes().filter(s => s.type === 'step').map(s => ({ id: s.id, x: s.x, y: s.y })));
+const cam = await page.evaluate(() => window.__pizarraEditor.getCamera());
+console.log('shapes', JSON.stringify(boxes), 'camera', JSON.stringify(cam));
+await page.mouse.click(350, 540);
+await page.waitForTimeout(800);
+console.log('selected', JSON.stringify(await page.evaluate(() => window.__pizarraEditor.getSelectedShapeIds())));
+console.log('btn', await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.textContent.trim()).filter(t => /paso$/.test(t))));
+await browser.close();

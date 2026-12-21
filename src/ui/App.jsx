@@ -25,6 +25,7 @@ export function App() {
   const runningRef = useRef(false);
   const stepsRef = useRef([]);
   const lastSelectedRef = useRef(null);
+  const cameraSetRef = useRef(false);
   stepsRef.current = steps;
 
   const shapeUtils = useMemo(() => [StepShapeUtil], []);
@@ -32,6 +33,9 @@ export function App() {
   const loadExercise = useCallback((ex) => {
     setExercise(ex);
     setSelected(null);
+    lastSelectedRef.current = null;
+    cameraSetRef.current = false;
+    try { editorRef.current?.selectNone(); } catch (e) { /* no editor yet */ }
     setEvents([]);
     setSteps(ex.steps.map((text, i) => ({ id: `step-${Date.now()}-${i}`, text, status: 'idle', detail: '', kind: '', domain: '' })));
   }, []);
@@ -62,6 +66,21 @@ export function App() {
         editor.updateShape({ id, type: 'step', props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
       }
     });
+    // Cards from the previous exercise stay on the board otherwise.
+    const keep = new Set(steps.map((step) => createShapeId(step.id)));
+    for (const shape of editor.getCurrentPageShapes()) {
+      if (shape.type === 'step' && !keep.has(shape.id)) editor.deleteShape(shape.id);
+    }
+    // tldraw fits the page to the viewport when the first shapes appear, which
+    // shrinks the cards; put the camera back where the board is readable.
+    if (!cameraSetRef.current && steps.length) {
+      cameraSetRef.current = true;
+      const fit = () => { try { editor.setCamera({ x: 0, y: 0, z: 0.9 }); } catch (e) { /* ignore */ } };
+      fit();
+      // tldraw fits the page once more after the shapes settle.
+      setTimeout(fit, 400);
+      setTimeout(fit, 1200);
+    }
   }, [steps, editor]);
 
   const patch = (id, fields) => setSteps((all) => all.map((s) => (s.id === id ? { ...s, ...fields } : s)));
