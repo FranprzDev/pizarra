@@ -65,19 +65,26 @@ export default {
         return json({ error: 'invalid message' }, 400);
       }
       const model = MODELS[body.model] || MODEL;
-      try {
-        const result = await env.AI.run(model, {
-          messages,
-          max_tokens: 400,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-        });
-        const raw = typeof result === 'string' ? result : result?.response ?? '';
-        const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
-        return json({ text, model });
-      } catch (err) {
-        return json({ error: `model error: ${err.message}` }, 502);
+      // The model is a helper, not the judge: retry twice, then let the client
+      // carry on with the exact engine and the kernel.
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const result = await env.AI.run(model, {
+            messages,
+            max_tokens: 400,
+            temperature: 0,
+            response_format: { type: 'json_object' },
+          });
+          const raw = typeof result === 'string' ? result : result?.response ?? '';
+          const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+          return json({ text, model, attempt: attempt + 1 });
+        } catch (err) {
+          lastError = err;
+          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+        }
       }
+      return json({ error: `model unavailable: ${lastError?.message || 'unknown'}`, model }, 503);
     }
 
     const asset = await env.ASSETS.fetch(request);

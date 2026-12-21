@@ -1,85 +1,148 @@
 # Pizarra
 
-A canvas where a student solves an Análisis Matemático I exercise step by step.
-Every step is compiled into a Lean 4 theorem and the kernel decides whether it
-holds. When a step does not hold, the student sees which step broke and what the
-kernel computed instead.
+**Every step, checked.**
 
-The model in the loop formalises what the student typed. It never decides whether
-a step is correct: the kernel does.
+Pizarra is a canvas for a first calculus course. The student writes a solution one step at a time, each step as a card on a tldraw board, and every step is checked as it is written. Two things decide whether a step holds: an exact-arithmetic engine that answers in about a millisecond, and the real Lean 4 kernel running in a Web Worker. A language model reads what the student typed and formalises it. It never decides whether a step is correct.
 
-- Live app: https://pizarra.franutn23.workers.dev
-- The agent's model runs on Cloudflare Workers AI through a Worker binding, so
-  there is no API key in this repository and none in the browser.
+Live app: https://pizarra.franutn23.workers.dev
 
 ## Why
 
-Students check their work by looking at the answer key. That tells them the answer
-was wrong, not which line broke. Pizarra checks every line, so the feedback lands
-where the mistake is. The check has to be exact: an LLM saying "looks right" is
-worse than no feedback at all.
+Students check their work against the answer key. That tells them the answer was wrong, not which line broke, so they redo the whole exercise or ask for help with the wrong question. Teachers get the same gap at scale: they can grade the final answer, not every intermediate line.
+
+An AI tutor fixes the wait and creates a worse problem. In calculus a wrong step is quiet: a derivative with one term off reads exactly like a correct one, and a beginner cannot tell a correct explanation from a fluent one. Pizarra takes the authority away from the model. A step is accepted because the kernel proved it, or because the exact engine recomputed both sides, and the interface says which one decided.
 
 ## How a step is checked
 
-1. **Parse.** `src/engine/parse.js` reads what the student wrote:
-   `lim x->2 (x^2-4)/(x-2) = 4`, `d/dx (x^3-3x^2+2x) = 3x^2-6x+2`,
-   `int (3x^2+2x) dx = x^3+x^2+C`, `2x+3 = 7`.
-2. **Decide exactly.** `src/engine/steps.js` works with BigInt rationals, never
-   floats: identities are compared as rational functions, derivatives are
-   differentiated, primitives are checked by differentiating the answer, limits
-   cancel `(x-a)` and substitute, equation steps must keep the same solution.
-   Identity steps also report the points where the denominators vanish, so the
-   app can say "vale para x ≠ 2" instead of pretending the equality is global.
-3. **Compile to Lean.** `src/lean/codegen.js` turns the step into a theorem over
-   integer polynomial lists, and `src/lean/prelude.js` gives Lean the operations
-   to recompute with. The kernel evaluates the product, the derivative or the
-   substitution itself and compares the result with the claim:
+1. **Parse.** `src/engine/parse.js` reads what the student wrote: `lim x->2 (x^2-4)/(x-2) = 4`, `d/dx (x^3-3x^2+2x) = 3x^2-6x+2`, `int (3x^2+2x) dx = x^3+x^2+C`, `2x+3 = 7`.
+2. **Decide exactly.** `src/engine/steps.js` works with BigInt rationals, never floats. Identities are compared as rational functions, derivatives are differentiated, primitives are checked by differentiating the answer, limits cancel `(x-a)` and substitute, equation steps must keep the same solution. Identity steps also report where the denominators vanish, so the app can say `vale para x ≠ 2` instead of pretending the equality is global.
+3. **Compile to Lean.** `src/lean/codegen.js` turns the step into a theorem over integer polynomial lists, and `src/lean/prelude.js` gives Lean the operations to recompute with. The kernel evaluates the product, the derivative or the substitution itself and compares the result with the claim:
 
    ```lean
    theorem paso_2 : Pz.pmul [-4, 0, 1] [1] = Pz.pmul [2, 1] [-2, 1] := by decide
    ```
 
-4. **The agent.** `src/agent/agent.js` asks the model to formalise the step,
-   runs the exact engine and the kernel as tools, reads the kernel's own error
-   message, and may retry the *formalisation* — never the maths. If the exact
-   engine already rejected what the student wrote, the verdict stays rejected.
+4. **The agent.** `src/agent/agent.js` asks the model to formalise the step, runs the exact engine and the kernel as tools, reads the kernel's own error message, and may retry the formalisation, never the maths. If the exact engine already rejected what the student wrote, the verdict stays rejected.
 
-## What the kernel can and cannot decide
+Every tool call is printed in a panel next to the canvas, and the theorem that was checked can be expanded under the step.
 
-| Step | Checked by | Note |
+## What each layer can decide
+
+| Step | Exact engine | Lean 4 kernel |
 | --- | --- | --- |
-| polynomial and rational identities | exact engine + kernel | `(x^2-4)/(x-2) = x+2`, with `x ≠ 2` reported |
-| linear equations | exact engine + kernel (`omega`) | same-solution check plus a Lean proof from the previous line |
-| derivatives of polynomials | exact engine + kernel | the kernel recomputes the derivative |
-| primitives | exact engine + kernel | checked by differentiating the answer |
-| limits of rational functions | exact engine + kernel | cancels `(x-a)`; the kernel checks the simplification and the substitution |
-| `sin`, `ln`, `exp`, series, `sen x / x` at 0 | not covered | the app says so instead of guessing |
+| Polynomial and rational identities | yes | yes, `decide` over integer coefficient lists |
+| `d/dx` of a polynomial | yes, symbolically | yes, the kernel recomputes `pderiv` |
+| `int ... dx`, checked by differentiating the answer | yes | yes, the theorem is `pderiv F = f` |
+| `lim x->a` of a rational function at an integer point | yes, cancelling `(x-a)` | yes: the function equals its reduced form, and the evaluation gives the target |
+| Linear equation step, same solution as the previous one | yes | yes, `omega` with the previous equation as a hypothesis |
+| Derivative of a quotient | no, not yet | no, not yet |
+| `sin`, `ln`, `exp`, series, `sen x / x` at 0 | no | no |
+| Non-linear equation step | no | no |
+
+The last rows are the honest part. Where a checker cannot reach, the interface marks the step as out of reach, with the reason, and the agent is not allowed to fill the gap with a sentence.
+
+### The prelude, in one paragraph
+
+Lean core knows nothing about derivatives or limits. Instead of shipping Mathlib, the Lean file starts with a small prelude in the `Pz` namespace: dense integer coefficient lists with `trim`, `padd`, `pneg`, `psub`, `pmul`, `ppow`, `pderiv` and `peval`, each a plain structural recursion. The student's step becomes a theorem about those functions, and `decide` makes the kernel redo the arithmetic and compare. The same generated file is checked by real Lean in CI, so the browser and CI run the same theorems.
+
+## The kernel in the browser
+
+The runtime is a wasm32 build of Lean 4, without Mathlib, served from the app's own origin under `/lean/cauli` and cached at the edge. It boots once in a Web Worker, loads a baked Init snapshot so the multi-minute `import Init` disappears, and then answers checks through `lean_wasm_compile`. Checks run one at a time, with a three-minute ceiling each. If the snapshot fails to load, the kernel still works: it falls back to importing Init the slow way.
+
+The page sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (see `public/_headers`), which the runtime needs for `SharedArrayBuffer`.
+
+## What the agent does
+
+1. One model call reads the step and returns JSON: the canonical step, its type, and one line of context. The prompt fixes the grammar and forbids changing the numbers or the meaning.
+2. The exact engine checks the canonical step. If the engine cannot parse it, the loop falls back to the student's raw text, so a bad formalisation never hides a correct step.
+3. The Lean kernel checks the theorem for that step, with the previous step in scope.
+4. If the kernel rejects it, the model gets the kernel's message and at most two attempts to fix the formalisation. A repair never touches the student's text, and it cannot launder a wrong step: when the exact engine already rejected what the student wrote, the verdict stays rejected.
+5. The result is one of four verdicts: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, or not verified.
+
+If Workers AI is unreachable or its daily quota is spent, the trace says `sin modelo` and the loop keeps checking the raw step with both checkers. Verification does not depend on the model being alive.
+
+The design and the failure paths are in [docs/architecture.md](docs/architecture.md).
+
+## What you can try
+
+The demo opens on a limit solved by factoring. Four exercises ship with it: the limit, `d/dx (x^3-3x^2+2x)`, `int (3x^2+2x) dx`, and `2x+3 = 7` solved step by step. Add a step on the canvas and it is checked on the spot, by typing or by continuous Spanish dictation.
+
+Break one on purpose:
+
+- Write `3x^2-6x+3` as the derivative: `la derivada da 3*x^2-6*x+2, no 3*x^2-6*x+3`.
+- Change `x = 2` to `x = 3`: `no es equivalente: cambia la solución (2 vs 3)`.
+- Write `lim x->2 (x+2) = 5`: `el límite da 4, no 5`.
+
+The interface is in Spanish, because the course is. The verdicts are the engine's and the kernel's own messages.
+
+## Verified results
+
+```
+npm test
+```
+
+11 tests pass on Node 22, in about 110 ms, with no browser and no Lean. CI runs them on every push, and a second job installs Lean with `elan` and kernel-checks the generated theorems for four fixtures, including a wrong step that the kernel must reject (`npm run test:lean`).
+
+`scripts/engine-smoke.mjs` is a readable version of the same idea, one line per step:
+
+```
+node scripts/engine-smoke.mjs
+```
+
+Measured on December 21, 2026, against the engine in `src/engine/`:
+
+| Exercise | Steps | Result | Time |
+| --- | --- | --- | --- |
+| Limit by factoring | 3 | all accepted, the last one reports the limit is 4 | 1.9 ms |
+| Derivative of a polynomial | 1 | accepted, the derivative is recomputed | 0.4 ms |
+| Primitive, checked backwards | 1 | accepted, differentiating the answer returns the integrand | 0.1 ms |
+| Linear equation | 3 | the first step is the given, the next two keep the same solution | 0.1 ms |
+
+Four wrong steps are rejected in the same run, each with the specific reason.
 
 ## Development
 
 ```bash
 npm install
-npm test          # exact engine and codegen, no Lean needed
-npm run test:lean # generates the theorems and runs the real Lean binary
-npm run dev       # canvas on http://localhost:5173
+npm test              # exact engine and codegen, no Lean needed
+npm run test:lean     # generates the theorems and runs the real lean binary
+npm run dev           # canvas on http://localhost:5173
 npm run build && npx wrangler deploy
 ```
 
-`npm run test:lean` needs `lean` on PATH (`elan toolchain install stable`). CI
-runs both jobs on every push, including a wrong step that must be rejected by
-the kernel.
+`npm run test:lean` needs `lean` on PATH (`elan toolchain install stable`).
+
+`wrangler.toml` serves `dist/` as static assets and binds Workers AI as `AI`. There is no API key anywhere: the binding is the credential, and nothing secret reaches the browser or the repo. The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, called with `temperature: 0` and `max_tokens: 400`. `GET /api/health` reports the model name; `POST /api/agent` is the only route that spends quota.
 
 ## Layout
 
 ```
-src/engine/   exact rationals, polynomials, parser, step decisions
-src/lean/     Lean prelude, codegen, browser kernel client
-src/agent/    the formalise-check-repair loop
-src/ui/       tldraw canvas, step cards, dictation, agent panel
-worker/       Cloudflare Worker: static assets + model proxy
-test/         node --test suites
-scripts/      Lean fixture runner used by CI
+src/engine/        exact rationals, polynomials, parser, step decisions
+src/lean/          Lean prelude, codegen, the kernel client
+src/agent/         the formalise-check-repair loop
+src/ui/            tldraw canvas, step cards, dictation, agent panel
+public/            the Lean host worker, its assets, the response headers
+worker/            Cloudflare Worker: static assets, the model proxy, the Lean runtime
+test/              node --test suites
+scripts/           engine smoke test, Lean fixture runner for CI
 ```
+
+## Limits
+
+- The course scope is Análisis Matemático I. Series, multivariable and proofs are out of scope.
+- Quotient-rule derivatives, non-linear equation steps, and functions such as `sin`, `ln` and `exp` are outside both checkers, and the interface says so.
+- Lean evaluates limits at integer points only.
+- The kernel is heavy on a cold browser: a 100 MB WebAssembly module plus a 74 MB snapshot, cached at the edge and by the browser. On a phone the engine is the whole product.
+- The interface and the dictation grammar are Spanish only.
+- Workers AI has a daily free quota and the route is not rate limited yet. When the quota runs out, the loop keeps checking and the explanations stop.
+- No accounts, no database, no history. A reload starts a new exercise.
+
+## Credits
+
+- Lean 4 compiled to WebAssembly: the wasm32 build without Mathlib, served from this origin.
+- Canvas: tldraw.
+- Model hosting: Cloudflare Workers AI.
+- Hosting: Cloudflare Workers free tier.
 
 ## License
 
