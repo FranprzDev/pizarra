@@ -62,7 +62,7 @@ The prototype has no commit history in this repository, because it was never dev
 
 ### What was built inside the window
 
-This repository was created on 21 December 2026 at 14:15 UTC. Its history begins at 14:17 UTC, and as of this writing it holds 46 commits, the last at 20:09 UTC the same day. Every commit in it falls inside the window; none predates it.
+This repository was created on 21 December 2026 at 14:15 UTC. Its history begins at 14:17 UTC the same day, and every commit in it is dated on or after that moment: none predates the kickoff, and the full list is public at https://github.com/FranprzDev/pizarra/commits/main.
 
 | Area | What the commits did |
 | --- | --- |
