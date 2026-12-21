@@ -1,0 +1,23 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch();
+const page = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+await page.goto('https://pizarra.franutn23.workers.dev/?dev=1&s=' + Date.now(), { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__pizarraEditor && document.body.innerText.includes('kernel listo'), null, { timeout: 90000 });
+await page.waitForTimeout(1200);
+await page.keyboard.press('d');
+async function stroke(pts) { await page.mouse.move(pts[0][0], pts[0][1]); await page.mouse.down(); for (const [x, y] of pts.slice(1)) await page.mouse.move(x, y, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(120); }
+const Y = 700;
+await stroke([[620, Y - 30], [660, Y + 30]]);
+await stroke([[660, Y - 30], [620, Y + 30]]);
+await stroke([[690, Y - 10], [730, Y - 10]]);
+await stroke([[690, Y + 12], [730, Y + 12]]);
+await stroke([[765, Y - 20], [785, Y - 28], [800, Y - 16], [798, Y + 2], [768, Y + 28], [804, Y + 28]]);
+await page.waitForFunction(() => document.querySelector('.reading'), null, { timeout: 60000 });
+console.log('bar:', await page.evaluate(() => document.querySelector('.reading').innerText.replace(/\n/g, ' ')));
+await page.screenshot({ path: '/tmp/draw-bar.png' });
+const btn = page.locator('button', { hasText: 'verificar este paso' }).first();
+await btn.click();
+await page.waitForTimeout(9000);
+await page.screenshot({ path: '/tmp/draw-card.png' });
+console.log('cards:', await page.evaluate(() => window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'step').map((s) => s.props.text + ' @' + Math.round(s.x) + ',' + Math.round(s.y) + ' [' + s.props.status + ']').join(' ; ')));
+await b.close();

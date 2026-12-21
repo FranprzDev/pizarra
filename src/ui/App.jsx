@@ -59,9 +59,10 @@ export function App() {
       const id = createShapeId(step.id);
       const existing = editor.getShape(id);
       // Leave room for tldraw's own top-left toolbar: a card at y=0 sits under it.
-      const y = STEP_TOP + index * (STEP_H + STEP_GAP);
+      const y = step.at ? step.at.y : STEP_TOP + index * (STEP_H + STEP_GAP);
+      const x = step.at ? step.at.x : 120;
       if (!existing) {
-        editor.createShape({ id, type: 'step', x: 120, y, props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
+        editor.createShape({ id, type: 'step', x, y, props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
       } else {
         editor.updateShape({ id, type: 'step', props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
       }
@@ -173,7 +174,8 @@ export function App() {
   // The pen is the main path: the strokes are rasterised off the board and sent
   // to the vision model, which only transcribes. What it read is shown for the
   // student to accept or fix; the checkers run afterwards, as always.
-  const [reading, setReading] = useState(null); // { paso, confianza } | { error }
+  const [reading, setReading] = useState(null); // { paso, confianza, at } | { error }
+  const readIdsRef = useRef('');
   const [typing, setTyping] = useState(false); // the keyboard is the accessible fallback
   const busyRef = useRef(false);
 
@@ -223,8 +225,28 @@ export function App() {
     const timer = setInterval(async () => {
       if (busyRef.current) return;
       if (editor.inputs?.isPointing) return;
-      const strokes = editor.getCurrentPageShapes().filter((s) => s.type === 'draw');
+      const all = editor.getCurrentPageShapes().filter((s) => s.type === 'draw');
+      if (!all.length) return;
+      // Strokes that share a horizontal band are one line: two steps written one
+      // under the other are read one at a time, each into its own card.
+      const bands = [];
+      for (const shape of all) {
+        const b = editor.getShapePageBounds(shape.id);
+        if (!b) continue;
+        const band = bands.find((candidate) => b.y < candidate.bottom + 40 && b.y + b.h > candidate.top - 40);
+        if (band) {
+          band.shapes.push(shape);
+          band.top = Math.min(band.top, b.y);
+          band.bottom = Math.max(band.bottom, b.y + b.h);
+        } else {
+          bands.push({ shapes: [shape], top: b.y, bottom: b.y + b.h });
+        }
+      }
+      bands.sort((a, b) => a.top - b.top);
+      const strokes = bands[0]?.shapes || [];
       if (!strokes.length) return;
+      const signature = strokes.map((s) => s.id).join(',');
+      if (signature === readIdsRef.current) return; // already read, waiting for the student
       busyRef.current = true;
       try {
         const image = rasterize(strokes);
@@ -237,12 +259,16 @@ export function App() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        readIdsRef.current = signature;
+        const bounds = strokes.map((shape) => editor.getShapePageBounds(shape.id)).filter(Boolean);
+        const at = bounds.length
+          ? { x: Math.min(...bounds.map((b) => b.x)), y: Math.min(...bounds.map((b) => b.y)) }
+          : null;
         if (!data.paso) {
-          setReading({ error: 'no pude leer el trazo' });
+          setReading({ error: 'no pude leer el trazo', ids: strokes.map((s) => s.id) });
         } else {
-          setReading({ paso: data.paso, confianza: data.confianza });
+          setReading({ paso: data.paso, confianza: data.confianza, at, ids: strokes.map((s) => s.id) });
         }
-        for (const shape of strokes) editor.deleteShape(shape.id);
       } catch (err) {
         setReading({ error: `no pude leer el trazo: ${err.message}` });
       } finally {
@@ -254,11 +280,15 @@ export function App() {
 
   const acceptReading = () => {
     if (!reading?.paso) return;
-    const text = reading.paso;
+    const { paso: text, at, ids } = reading;
     setReading(null);
+    readIdsRef.current = '';
     const id = `step-${Date.now()}`;
-    setSteps((all) => [...all, { id, text, status: 'idle', detail: '', kind: '', domain: '' }]);
+    setSteps((all) => [...all, { id, text, status: 'idle', detail: '', kind: '', domain: '', at }]);
     setTimeout(() => verify(id), 50);
+    // The ink is replaced by the typeset card, in the same place on the board.
+    // Only the ink that became this card is replaced; other lines stay.
+    setTimeout(() => { for (const shapeId of ids || []) { try { editorRef.current?.deleteShape(shapeId); } catch (e) { /* gone */ } } }, 60);
   };
 
   const selectedStep = steps.find((s) => s.id === selected) || null;

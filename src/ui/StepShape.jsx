@@ -1,4 +1,31 @@
 import { BaseBoxShapeUtil, HTMLContainer } from 'tldraw';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+// The student's ink is replaced by typeset maths, so a badly drawn 2 stops
+// mattering once it is on the board.
+function toLatex(source) {
+  let out = String(source).replace(/\*/g, ' \\cdot ');
+  // lim x->a (body)  ->  \lim_{x \to a} (body)
+  out = out.replace(/lim\s*([a-z])\s*->\s*(-?[\d.]+)/gi, (_m, v, a) => `\\lim_{${v} \\to ${a}}`);
+  // d/dx (body)  ->  \frac{d}{dx}(body)
+  out = out.replace(/d\/d([a-z])\s*/gi, (_m, v) => `\\frac{d}{d${v}} `);
+  // int (body) dx  ->  \int (body)\,d x
+  out = out.replace(/int\s+/gi, '\\int ');
+  out = out.replace(/\sdx\b/g, '\\,dx');
+  // x^23 -> x^{23}
+  out = out.replace(/\^(-?\d+)/g, '^{$1}');
+  return out;
+}
+
+function typeset(text) {
+  if (!text) return '';
+  try {
+    return katex.renderToString(toLatex(text), { throwOnError: false, displayMode: false });
+  } catch {
+    return '';
+  }
+}
 
 export const STATUS_LABEL = {
   idle: 'sin verificar',
@@ -45,9 +72,11 @@ export class StepShapeUtil extends BaseBoxShapeUtil {
           </span>
           <span style={{ fontSize: 11, fontWeight: 600, color: colorFor(status) }}>{STATUS_LABEL[status] || status}</span>
         </div>
-        <div style={{ fontSize: 17, lineHeight: 1.35, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: '#111827', whiteSpace: 'pre-wrap' }}>
-          {text || 'escribí el paso abajo'}
-        </div>
+        <div
+          style={{ fontSize: 19, lineHeight: 1.4, color: '#111827', whiteSpace: 'pre-wrap' }}
+          dangerouslySetInnerHTML={{ __html: typeset(text) || String(text) }}
+        />
+        <div style={{ display: 'none' }}>{text}</div>
         {(detail || domain) && (
           <div style={{ fontSize: 12, color: '#4b5563', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {detail && <span>{detail}</span>}
