@@ -110,8 +110,10 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
   let attempts = 0;
   for (;;) {
     attempts++;
-    const built = buildLeanFile([candidate], { mode });
-    const entry = built.steps[0];
+    // The previous step is the hypothesis of the theorem, so it has to be in
+    // the file: built alone, every equation step looks like the first one.
+    const built = buildLeanFile(prev ? [prev, candidate] : [candidate], { mode });
+    const entry = built.steps[built.steps.length - 1];
     if (!entry.theorems.length) {
       lean = { ok: null, note: entry.note || 'la capa Lean no cubre este paso', code: built.code, theorem: null };
       log({ tool: 'kernel de Lean', ok: null, detail: lean.note });
