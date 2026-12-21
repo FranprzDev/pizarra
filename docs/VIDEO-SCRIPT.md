@@ -60,3 +60,17 @@ Rules for the take: every shot is a real run, no mockups, no cuts that hide a fa
 - Music: none, or something at minus 25 dB. The clicks are part of the proof.
 - If the kernel takes more than a few seconds to answer on camera, cut the wait and put the measured number on screen instead. Never show a sped-up clip without labelling it.
 - Keep the raw file. If a judge asks for an unedited run, the recording of the full session is the answer.
+
+---
+
+## Cut as recorded
+
+The take is shorter than the beats above: the app answers in a second, so the recording is 62 s of real run and the narration is written to that length. Same order, same rules.
+
+| clip | on screen | seconds | narration |
+| --- | --- | --- | --- |
+| A | the limit exercise, three steps, the last one wrong, then the wrong card rewritten and the middle one broken on purpose | 23.8 | "Ask a chatbot for a derivative and it answers in a second. Half the time it is right. In a calculus course, the other half is the problem. This is Pizarra: you write the step, and the step is checked. Two checkers decide. An exact engine, and the real Lean 4 kernel." |
+| B | the linear exercise checked by the kernel with the theorem open, then the sine step that neither checker can decide | 28.6 | "Every step becomes a Lean theorem. For equations, Lean proves that the previous line implies this one, with omega. For identities, the kernel recomputes the arithmetic itself. This is the theorem it proved. The model did not write it, and could not have faked it. And when neither checker can decide a step, the card says so: no verdict, no green, no invented answer." |
+| C | the model call blocked, a step still checked, then the board | 9.7 | "Pizarra. Two independent checkers. The model can explain a step; it cannot tell you it is correct." |
+
+The takes were made with Playwright against the deployed app (`rec/a.mjs`, `rec/b.mjs`, `rec/c.mjs` in the repo): a real browser, the real cursor, no mockups. The camera is pinned during a take, because tldraw moves it on its own and a shot at 33 percent is unreadable.
