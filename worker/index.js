@@ -18,6 +18,28 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // Lean's runtime is served from this origin. The public mirrors either send
+    // no CORS headers or redirect to a CDN that does not, and a page cannot load
+    // the wasm from there; proxying it through the Worker also puts it on
+    // Cloudflare's edge cache.
+    if (url.pathname.startsWith('/lean/')) {
+      const file = url.pathname.slice('/lean/'.length);
+      const allowed = { 'lean.js': 'text/javascript', 'lean.wasm': 'application/wasm', 'lean-lib.tar.gz': 'application/gzip' };
+      if (!allowed[file]) return new Response('not found', { status: 404 });
+      const upstream = await fetch(`https://huggingface.co/datasets/FranMC23/pizarra-lean-assets/resolve/main/${file}`, {
+        cf: { cacheEverything: true, cacheTtl: 604800 },
+      });
+      if (!upstream.ok) return new Response('upstream error', { status: 502 });
+      return new Response(upstream.body, {
+        status: 200,
+        headers: {
+          'content-type': allowed[file],
+          'cache-control': 'public, max-age=604800, immutable',
+          'access-control-allow-origin': '*',
+        },
+      });
+    }
+
     if (url.pathname === '/api/health') {
       return json({ ok: true, model: MODEL, models: Object.keys(MODELS) });
     }
@@ -51,6 +73,13 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    // Lean's WebAssembly build is threaded: it needs SharedArrayBuffer, and the
+    // browser only exposes that to a cross-origin isolated page. `credentialless`
+    // keeps the cross-origin CDN assets loading without asking them for CORP.
+    const headers = new Headers(asset.headers);
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+    return new Response(asset.body, { status: asset.status, headers });
   },
 };
