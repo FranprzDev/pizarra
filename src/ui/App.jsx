@@ -47,7 +47,7 @@ export function App() {
     const kernel = new LeanKernel();
     kernelRef.current = kernel;
     setKernelState('booting');
-    if (typeof window !== 'undefined') window.__kernel = kernel;
+    if (typeof window !== 'undefined' && /(^|[?&])dev=1(&|$)/.test(location.search)) window.__kernel = kernel;
     kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch((err) => { if (typeof window !== 'undefined') window.__kernelError = String(err && err.message || err); setKernelState('failed'); });
     return () => { kernelRef.current?.destroy(); kernelRef.current = null; };
   }, []);
@@ -105,7 +105,7 @@ export function App() {
       // The first step of an exercise is the statement itself: nothing to prove,
       // and "fuera del alcance" would read as a failure.
       const isGiven = /primer paso: es el enunciado/.test(result.lean?.note || '');
-      const status = isGiven ? 'given' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : 'unsupported';
+      const status = isGiven ? 'given' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : result.verdict === 'ilegible' ? 'unreadable' : 'unsupported';
       patch(id, {
         status,
         kind: result.exact.kind,
@@ -249,6 +249,7 @@ export function App() {
   const selectedStep = steps.find((s) => s.id === selected) || null;
   const lastVerdict = [...events].reverse().find((e) => e.type === 'verdict')?.verdict || null;
   const guardedKernel = lastVerdict === 'rechazado' && events.some((e) => e.tool === 'guardia');
+  const givenStep = selectedStep?.status === 'given';
 
   return (
     <div className="app" style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
@@ -275,7 +276,8 @@ export function App() {
             shapeUtils={shapeUtils}
             onMount={(instance) => {
               editorRef.current = instance;
-              if (typeof window !== 'undefined') window.__pizarraEditor = instance;
+              // Handy for the take scripts; not exposed in production.
+              if (typeof window !== 'undefined' && /(^|[?&])dev=1(&|$)/.test(location.search)) window.__pizarraEditor = instance;
               setEditor(instance);
               instance.setCamera({ x: 0, y: 0, z: 0.9 });
               // Selecting a card puts its step in the composer, so a card can be
@@ -350,7 +352,8 @@ export function App() {
               // When the guard rejects the step, the kernel line cannot stay
               // green: it accepted the formalised version, not what the student
               // wrote. The trace has to tell the same story as the card.
-              const shadowed = guardedKernel && event.tool === 'kernel de Lean' && event.ok === true;
+              const shadowed = (guardedKernel && event.tool === 'kernel de Lean' && event.ok === true)
+                || (givenStep && event.tool === 'formalizar' && event.ok === false);
               const ok = shadowed ? null : event.ok;
               const detail = shadowed
                 ? 'aceptado sobre la versión formalizada, no sobre el paso escrito'

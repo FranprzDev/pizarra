@@ -169,6 +169,14 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
   }
 
   let verdict = lean?.ok === true ? 'verificado' : lean?.ok === false ? 'rechazado' : exact.ok ? 'exacto' : 'sin verificar';
+  // The engine could not read what the student wrote, so what the kernel checked
+  // is the model's formalisation. If that formalisation is a different step, a
+  // green card would be a verdict on a step the student never wrote.
+  const rewritten = originalExact.kind === 'unsupported' && proposal?.paso && proposal.paso !== step;
+  if (rewritten && (verdict === 'verificado' || verdict === 'exacto')) {
+    verdict = 'ilegible';
+    log({ tool: 'guardia', ok: false, detail: 'no pude leer el paso: lo que verifiqué es otra cosa' });
+  }
   if (definite && (verdict === 'verificado' || verdict === 'exacto')) {
     // The kernel may have accepted a repaired formalisation of a step that is
     // false as written. The student hears about their own step.
@@ -190,6 +198,7 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
     parts.push(`Lean no lo acepta${lean?.error ? `: ${lean.error}` : ''}.`);
   }
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);
+  else if (verdict === 'ilegible') parts.push('No pude leer tu paso. Escribilo de nuevo, o corregí la versión que te muestro abajo.');
   else parts.push(lean?.note || exact.message || 'No pude verificarlo.');
   if (exact.domain?.length) parts.push(`Vale para x ≠ ${exact.domain.join(', ')}.`);
   if (candidate !== proposal?.paso && proposal?.paso && candidate === proposal.paso === false) parts.push(`Formalicé: ${proposal.paso}`);
