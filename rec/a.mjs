@@ -2,7 +2,7 @@ import { session } from './lib.mjs';
 await session('/tmp/segA', async (s) => {
   await s.boot();
   s.mark('paso 1');
-  await s.click(700, 780);
+  await s.focusComposer();
   await s.type('(x^2-4)/(x-2) = (x-2)(x+2)/(x-2)');
   await s.button('agregar paso');
   await s.settled();

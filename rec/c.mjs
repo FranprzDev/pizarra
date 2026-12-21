@@ -3,7 +3,7 @@ await session('/tmp/segC', async (s) => {
   await s.boot();
   s.mark('sin modelo');
   await s.page.route('**/api/agent', (route) => route.abort());
-  await s.click(700, 780);
+  await s.focusComposer();
   await s.type('lim x->3 (x^2+1) = 10');
   await s.button('agregar paso');
   await s.settled();

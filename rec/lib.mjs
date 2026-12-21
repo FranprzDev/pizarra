@@ -18,6 +18,7 @@ export async function session(outDir, body) {
     async move(x, y) { await page.mouse.move(x, y, { steps: 18 }); await page.waitForTimeout(120); },
     async click(x, y) { await api.move(x, y); await page.mouse.down(); await page.waitForTimeout(70); await page.mouse.up(); await page.waitForTimeout(250); },
     async type(text) { await page.keyboard.type(text, { delay: 45 }); },
+    async focusComposer() { await page.locator('input[aria-label="nuevo paso"]').click(); await page.waitForTimeout(200); },
     async button(name) { await page.locator('button', { hasText: name }).first().click(); await page.waitForTimeout(200); },
     async settled(timeout = 30000) {
       await page.waitForFunction(() => !document.body.innerText.includes('verificando…'), null, { timeout }).catch(() => {});

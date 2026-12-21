@@ -7,6 +7,7 @@ export const STATUS_LABEL = {
   exact: 'verificado exacto',
   fail: 'no se sostiene',
   unsupported: 'fuera del alcance',
+  given: 'enunciado',
 };
 
 export class StepShapeUtil extends BaseBoxShapeUtil {
@@ -67,6 +68,7 @@ function colorFor(status) {
     case 'fail': return '#b91c1c';
     case 'running': return '#6d28d9';
     case 'unsupported': return '#6b7280';
+    case 'given': return '#6b7280';
     default: return '#6b7280';
   }
 }
@@ -78,6 +80,7 @@ function borderFor(status) {
     case 'fail': return '#ef4444';
     case 'running': return '#8b5cf6';
     case 'unsupported': return '#9ca3af';
+    case 'given': return '#d1d5db';
     default: return '#d1d5db';
   }
 }

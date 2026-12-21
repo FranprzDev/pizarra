@@ -102,7 +102,10 @@ export function App() {
         kernel: kernelRef.current,
         onEvent: (event) => setEvents((all) => [...all, event]),
       });
-      const status = result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : 'unsupported';
+      // The first step of an exercise is the statement itself: nothing to prove,
+      // and "fuera del alcance" would read as a failure.
+      const isGiven = /primer paso: es el enunciado/.test(result.lean?.note || '');
+      const status = isGiven ? 'given' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : 'unsupported';
       patch(id, {
         status,
         kind: result.exact.kind,

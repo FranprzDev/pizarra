@@ -13,7 +13,8 @@ await session('/tmp/segB', async (s) => {
   s.mark('borde');
   await s.page.selectOption('select', { label: 'Límite por factorización' });
   await s.page.waitForTimeout(1500);
-  await s.click(700, 780);
+  await s.page.locator('input[aria-label="nuevo paso"]').fill('');
+  await s.focusComposer();
   await s.type('d/dx (sin(x)) = cos(x)');
   await s.button('agregar paso');
   await s.settled();
