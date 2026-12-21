@@ -161,6 +161,7 @@ export function App() {
   // to the vision model, which only transcribes. What it read is shown for the
   // student to accept or fix; the checkers run afterwards, as always.
   const [reading, setReading] = useState(null); // { paso, confianza } | { error }
+  const [typing, setTyping] = useState(false); // the keyboard is the accessible fallback
   const busyRef = useRef(false);
 
   // tldraw's own SVG export returns null for these shapes, so the strokes are
@@ -264,6 +265,7 @@ export function App() {
             {EXERCISES.map((ex) => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
           </select>
           <button onClick={toggleMic} className={mic === 'on' ? 'on' : ''}>{mic === 'on' ? 'escuchando…' : 'dictar'}</button>
+          <button onClick={() => setTyping((v) => !v)} title="escribir con teclado">{typing ? 'dibujar' : 'teclado'}</button>
           <button onClick={verifyAll} className="primary">verificar todo</button>
           <span className={`kernel ${kernelState}`}>
             {kernelState === 'ready' ? 'kernel listo' : kernelState === 'booting' ? (progress?.text ? `${progress.text} ${Math.round((progress.fraction || 0) * 100)}%` : 'arrancando el kernel…') : kernelState === 'failed' ? 'el kernel no arrancó' : 'kernel frío'}
@@ -308,8 +310,7 @@ export function App() {
                 </>
               ) : (
                 <>
-                  <span style={{ color: '#6b7280' }}>entendí</span>
-                  <code style={{ fontSize: 15 }}>{reading.paso}</code>
+                  <code style={{ fontSize: 18, fontWeight: 600 }}>{reading.paso}</code>
                   <span style={{ color: reading.confianza === 'alta' ? '#047857' : '#b45309' }}>{reading.confianza}</span>
                   <span style={{ flex: 1 }} />
                   <button className="primary" onClick={acceptReading}>verificar este paso</button>
@@ -318,6 +319,7 @@ export function App() {
               )}
             </div>
           )}
+          {typing && (
           <div className="composer">
             <input
               value={draft}
@@ -326,8 +328,9 @@ export function App() {
               placeholder="Escribí el paso: lim x->2 (x^2-4)/(x-2) = 4"
               aria-label="nuevo paso"
             />
-            <button onClick={addStep}>{selected ? 'actualizar paso' : 'agregar paso'}</button>
+            <button onClick={addStep}>{selected ? 'actualizar' : 'agregar'}</button>
           </div>
+          )}
         </div>
 
         <aside className="panel" style={{ borderLeft: '1px solid #e5e7eb', background: '#fff', padding: '14px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>

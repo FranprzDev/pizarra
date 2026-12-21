@@ -15,13 +15,21 @@ const VISION_MODELS = [
   '@cf/google/gemma-3-12b-it',
 ];
 
+// Requests one client may make to the model in a minute.
+const RATE_LIMIT_PER_MINUTE = 30;
+
+async function sha256(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // Lean's runtime is served from this origin. The public mirrors either send
@@ -128,6 +136,17 @@ export default {
 
     if (url.pathname === '/api/agent') {
       if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+      // Every judge and every crawler shares one free daily quota, so the same
+      // step is answered from cache and one client cannot drain it.
+      const ip = request.headers.get('cf-connecting-ip') || 'anon';
+      const minute = Math.floor(Date.now() / 60000);
+      const limitKey = new Request(`${url.origin}/__cache/rate/${encodeURIComponent(ip)}/${minute}`);
+      const used = await caches.default.match(limitKey);
+      const count = used ? Number(await used.text()) || 0 : 0;
+      if (count >= RATE_LIMIT_PER_MINUTE) {
+        return json({ error: 'too many requests, try again in a minute' }, 429);
+      }
+      ctx.waitUntil(caches.default.put(limitKey, new Response(String(count + 1), { headers: { 'cache-control': 'max-age=120' } })));
       let body;
       try {
         body = await request.json();
@@ -140,6 +159,13 @@ export default {
         return json({ error: 'invalid message' }, 400);
       }
       const model = MODELS[body.model] || MODEL;
+      const fingerprint = await sha256(JSON.stringify({ model, messages }));
+      const cacheKey = new Request(`${url.origin}/__cache/agent/${fingerprint}`);
+      const cached = await caches.default.match(cacheKey);
+      if (cached) {
+        const text = await cached.text();
+        return json({ text, model, cached: true });
+      }
       // The model is a helper, not the judge: retry twice, then let the client
       // carry on with the exact engine and the kernel.
       let lastError = null;
@@ -153,6 +179,7 @@ export default {
           });
           const raw = typeof result === 'string' ? result : result?.response ?? '';
           const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+          ctx.waitUntil(caches.default.put(cacheKey, new Response(text, { headers: { 'cache-control': 'max-age=86400' } })));
           return json({ text, model, attempt: attempt + 1 });
         } catch (err) {
           lastError = err;
