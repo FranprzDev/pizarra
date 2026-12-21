@@ -294,7 +294,7 @@ export async function verifyStepWithTools({ step, prev = null, mode = 'auto', ke
   const messages = [
     {
       role: 'system',
-      content: 'Sos el agente de Pizarra. Tenés herramientas para decidir si un paso de Análisis I se sostiene. compare_steps no decide nada: solo dice si el paso arranca donde terminó el anterior. Para un veredicto usá check_exact, y si querés el veredicto definitivo llamá a check_kernel. Nunca afirmes que un paso está bien sin una herramienta que lo haya comprobado. Cuando termines, contestá en castellano en una frase.',
+      content: 'Sos el agente de Pizarra. Tenés herramientas para decidir si un paso de Análisis I se sostiene. compare_steps no decide nada: solo dice si el paso arranca donde terminó el anterior. Para un veredicto usá check_exact, y si querés el veredicto definitivo llamá a check_kernel. Nunca afirmes que un paso está bien sin una herramienta que lo haya comprobado. Si check_exact dice que el paso es correcto, llamá también a check_kernel: el veredicto que importa es el del kernel, y el motor exacto solo adelanta la respuesta. Cuando termines, contestá en castellano en una frase.',
     },
     {
       role: 'user',
@@ -376,6 +376,26 @@ export async function verifyStepWithTools({ step, prev = null, mode = 'auto', ke
         log({ tool: 'tabla de reglas', ok: true, detail: 'consultada' });
       }
       messages.push({ role: 'tool', content: String(result) });
+    }
+  }
+
+  // A green card always needs the kernel, so when the model stopped at the exact
+  // engine the app asks the kernel itself. The trace says it was the rule, not
+  // the model, that asked.
+  if (checkedExact && exact?.ok && !checkedKernel) {
+    const built = buildLeanFile(prev ? [prev, step] : [step], { mode });
+    const entry = built.steps[built.steps.length - 1];
+    if (entry.theorems.length) {
+      try {
+        const check = await kernel.check(built.code);
+        const own = check.messages.filter((m) => m.severity === 'error' && m.line >= entry.line && m.line <= entry.line + entry.theorems.length - 1);
+        lean = { ok: own.length === 0, theorem: entry.theorems.join('\n'), error: own[0]?.message || null };
+        checkedKernel = true;
+        log({ tool: 'kernel de Lean', ok: lean.ok, detail: `${lean.ok ? 'aceptado' : lean.error || 'rechazado'} · lo pide la regla del producto: el verde lo da el kernel` });
+      } catch (err) {
+        lean = { ok: null, note: `Lean no respondió: ${err.message}` };
+        log({ tool: 'kernel de Lean', ok: null, detail: lean.note });
+      }
     }
   }
 
