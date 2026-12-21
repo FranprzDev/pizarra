@@ -1,103 +1,134 @@
-// Lean 4 in the browser. The kernel is real: the same Lean 4 compiled to
-// WebAssembly, running in an iframe we keep warm, checking the theorems that
-// src/lean/codegen.js generated from the student's steps.
+// Lean 4 in the browser, as a persistent Web Worker.
+//
+// The runtime is the wasm32 build of Lean 4 (no Mathlib) served from this
+// origin. It boots once, loads a baked Init snapshot so the multi-minute import
+// disappears, and then answers checks through `lean_wasm_compile`.
+//
+// The worker protocol lives in public/lean-worker.js; this file is the page side.
 
-// Self-hosted mirror of the Lean 4 WebAssembly build (Apache-2.0, built by
-// Tim Qian). The upstream CDN does not send CORS headers, so a page cannot load
-// it; ours does, and it keeps the app independent of someone else's uptime.
-export const LEAN_ASSETS = '/lean';
+export const LEAN_ASSETS = '/lean/cauli';
+
+const ERROR_LINE = /^(?:.*?):(\d+):(\d+): (error|warning): ([\s\S]*)$/;
 
 export class LeanKernel {
   constructor(assets = LEAN_ASSETS) {
     this.assets = assets;
-    this.frame = null;
+    this.worker = null;
     this.ready = null;
-    this.busy = Promise.resolve();
-    this.state = 'cold'; // cold | booting | ready | failed
+    this.state = 'cold';
     this.progress = null;
-    // Every message from the kernel carries this id. Comparing contentWindow
-    // identities is unreliable for srcdoc iframes: the window object the parent
-    // stored can be replaced when the document loads, and then every message
-    // looks like it came from a stranger.
-    this.id = `kernel-${Math.random().toString(36).slice(2, 10)}`;
+    this.pending = null;
+    this.log = [];
   }
 
-  /** Boot Lean ahead of the first check, so the first step does not wait. */
   boot(onProgress) {
     if (this.ready) return this.ready;
     this.state = 'booting';
     this.progress = onProgress || null;
     this.ready = new Promise((resolve, reject) => {
-      const iframe = document.createElement('iframe');
-      iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none';
-      iframe.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(iframe);
-      this.frame = iframe;
+      const worker = new Worker(`${this.assets ? `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}` : '/lean-worker.js'}`);
+      this.worker = worker;
+      let snapshotTried = false;
 
-      const onMessage = (ev) => {
-        const msg = ev.data || {};
-        if (msg.kernel !== this.id) return;
-        if (msg.type === 'iframe_ready') {
-          this.state = 'ready';
-          resolve(this);
-        } else if (msg.type === 'error') {
-          this.state = 'failed';
-          reject(new Error(msg.data || 'Lean no arrancó'));
+      worker.onerror = (event) => {
+        this.state = 'failed';
+        reject(new Error(event.message || 'el worker de Lean no arrancó'));
+      };
+
+      worker.onmessage = (event) => {
+        const msg = event.data || {};
+        switch (msg.type) {
+          case 'worker_boot':
+            worker.postMessage({ type: 'start_worker' });
+            break;
+          case 'worker_ready':
+            this.progress?.({ fraction: 0.5, text: 'kernel de Lean listo, cargando Init' });
+            if (!snapshotTried) {
+              snapshotTried = true;
+              worker.postMessage({ type: 'load_snapshot', name: 'init.snap', url: `${this.assets}/init.snap` });
+            } else {
+              this.#markReady(resolve);
+            }
+            break;
+          case 'snapshot_progress':
+            this.progress?.({ fraction: 0.5 + 0.4 * (msg.received / (msg.total || msg.received || 1)), text: 'cargando Init' });
+            break;
+          case 'snapshot_loaded':
+            if (msg.success) {
+              this.progress?.({ fraction: 0.95, text: 'kernel listo' });
+              this.#markReady(resolve);
+            } else {
+              // Without the snapshot Lean still works, it just imports Init the
+              // slow way; keep going instead of failing the check.
+              this.progress?.({ fraction: 0.6, text: 'Init sin snapshot: importando' });
+              this.#markReady(resolve);
+            }
+            break;
+          case 'progress':
+            this.progress?.({ fraction: 0.6, text: String(msg.data || '') });
+            break;
+          case 'stdout':
+          case 'stderr':
+            if (this.pending) this.pending.output.push(String(msg.data || ''));
+            break;
+          case 'compile_result':
+            if (this.pending) this.pending.finish(msg);
+            break;
+          case 'error':
+            this.state = 'failed';
+            if (this.pending) this.pending.fail(new Error(msg.data || 'Lean falló'));
+            else reject(new Error(msg.data || 'Lean falló'));
+            break;
+          default:
+            break;
         }
       };
-      window.addEventListener('message', onMessage);
-      iframe.src = `${this.assets === '/lean' ? '' : ''}/lean-host.html?kernel=${encodeURIComponent(this.id)}&assets=${encodeURIComponent(this.assets)}`;
     });
     return this.ready;
   }
 
-  /**
-   * Compile a Lean file and return the diagnostics.
-   * Runs are serialised: one Lean process, one file at a time.
-   */
-  check(code, { timeoutMs = 180000 } = {}) {
-    const run = () => this.#runOnce(code, timeoutMs);
-    const next = this.busy.then(run, run);
-    this.busy = next.catch(() => {});
-    return next;
+  #markReady(resolve) {
+    this.state = 'ready';
+    resolve(this);
   }
 
-  #runOnce(code, timeoutMs) {
-    return this.boot().then(() => new Promise((resolve, reject) => {
-      const iframe = this.frame;
-      const messages = [];
-      let settled = false;
-      const finish = (fn, value) => {
-        if (settled) return;
-        settled = true;
-        window.removeEventListener('message', onMessage);
-        clearTimeout(timer);
-        fn(value);
+  /** Compile one Lean file and return the diagnostics as structured messages. */
+  async check(code, { timeoutMs = 180000 } = {}) {
+    await this.boot();
+    if (this.state !== 'ready') throw new Error('el kernel no está listo');
+    if (this.pending) throw new Error('ya hay un chequeo en curso');
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending = null;
+        reject(new Error('Lean tardó demasiado'));
+      }, timeoutMs);
+      this.pending = {
+        output: [],
+        finish: (msg) => {
+          clearTimeout(timer);
+          const output = this.pending ? this.pending.output : [];
+          this.pending = null;
+          resolve({ messages: parseDiagnostics(output), exitCode: msg.success ? 0 : 1, error: msg.error || null, elapsed: msg.elapsed || 0 });
+        },
+        fail: (err) => {
+          clearTimeout(timer);
+          this.pending = null;
+          reject(err);
+        },
       };
-      const timer = setTimeout(() => finish(reject, new Error('Lean tardó demasiado')), timeoutMs);
-      const onMessage = (ev) => {
-        const msg = ev.data || {};
-        if (msg.kernel !== this.id) return;
-        if (msg.type === 'stage') this.progress?.(msg);
-        else if (msg.type === 'stdout') {
-          const line = String(msg.data || '').trim();
-          if (line.startsWith('{')) {
-            try {
-              const parsed = JSON.parse(line);
-              if (parsed.severity) messages.push({ severity: parsed.severity, line: parsed.pos?.line ?? 0, column: parsed.pos?.column ?? 0, message: parsed.data || '' });
-            } catch { /* not a diagnostic */ }
-          }
-        } else if (msg.type === 'stderr') {
-          const text = String(msg.data || '').trim();
-          if (text) messages.push({ severity: 'error', line: 0, column: 0, message: text });
-        } else if (msg.type === 'done') {
-          finish(resolve, { messages, exitCode: msg.exitCode ?? 1 });
-        } else if (msg.type === 'error') {
-          finish(reject, new Error(msg.data || 'Lean falló'));
-        }
-      };
-      window.addEventListener('message', onMessage);
-      iframe.contentWindow.postMessage({ type: 'run', args: ['-j1', '--json', '/work/Main.lean'], code, path: '/work/Main.lean' }, '*');
-    }));
+      this.worker.postMessage({ type: 'compile', code, path: '/workspace/paso.lean' });
+    });
   }
+}
+
+/** Turn Lean's text output into {severity, line, column, message} rows. */
+export function parseDiagnostics(lines) {
+  const messages = [];
+  for (const raw of lines) {
+    for (const line of String(raw).split('\n')) {
+      const match = ERROR_LINE.exec(line.trim());
+      if (match) messages.push({ line: Number(match[1]), column: Number(match[2]), severity: match[3], message: match[4].trim() });
+    }
+  }
+  return messages;
 }

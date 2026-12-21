@@ -24,7 +24,14 @@ export default {
     // Cloudflare's edge cache.
     if (url.pathname.startsWith('/lean/')) {
       const file = url.pathname.slice('/lean/'.length);
-      const allowed = { 'lean.js': 'text/javascript', 'lean.wasm': 'application/wasm', 'lean-lib.tar.gz': 'application/gzip' };
+      const allowed = {
+        'lean.js': 'text/javascript',
+        'lean.wasm': 'application/wasm',
+        'lean-lib.tar.gz': 'application/gzip',
+        'cauli/lean.js': 'text/javascript',
+        'cauli/lean.wasm': 'application/wasm',
+        'cauli/init.snap': 'application/octet-stream',
+      };
       if (!allowed[file]) return new Response('not found', { status: 404 });
       const upstream = await fetch(`https://huggingface.co/datasets/FranMC23/pizarra-lean-assets/resolve/main/${file}`, {
         cf: { cacheEverything: true, cacheTtl: 604800 },
