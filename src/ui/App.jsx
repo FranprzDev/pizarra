@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Tldraw, createShapeId } from 'tldraw';
+import { StepShapeUtil } from './StepShape.jsx';
+import { LeanKernel } from '../lean/client.js';
+import { verifyStep } from '../agent/agent.js';
+import { dictation } from './dictation.js';
+import { EXERCISES } from './exercises.js';
+
+const STEP_H = 128;
+const STEP_GAP = 44;
+
+export function App() {
+  const [exercise, setExercise] = useState(EXERCISES[0]);
+  const [steps, setSteps] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [kernelState, setKernelState] = useState('cold');
+  const [progress, setProgress] = useState(null);
+  const [mic, setMic] = useState('off');
+  const editorRef = useRef(null);
+  const kernelRef = useRef(null);
+  const runningRef = useRef(false);
+
+  const shapeUtils = useMemo(() => [StepShapeUtil], []);
+
+  const loadExercise = useCallback((ex) => {
+    setExercise(ex);
+    setSelected(null);
+    setEvents([]);
+    setSteps(ex.steps.map((text, i) => ({ id: `step-${Date.now()}-${i}`, text, status: 'idle', detail: '', kind: '', domain: '' })));
+  }, []);
+
+  useEffect(() => { loadExercise(EXERCISES[0]); }, [loadExercise]);
+
+  // Boot Lean in the background: the first check should not pay for the download.
+  useEffect(() => {
+    const kernel = new LeanKernel();
+    kernelRef.current = kernel;
+    kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch(() => setKernelState('failed'));
+    return () => kernelRef.current = null;
+  }, []);
+
+  // Mirror the steps into tldraw shapes, in a chain from top to bottom.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    steps.forEach((step, index) => {
+      const id = createShapeId(step.id);
+      const existing = editor.getShape(id);
+      const y = index * (STEP_H + STEP_GAP);
+      if (!existing) {
+        editor.createShape({ id, type: 'step', x: 120, y, props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
+      } else {
+        editor.updateShape({ id, type: 'step', props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
+      }
+    });
+  }, [steps]);
+
+  const patch = (id, fields) => setSteps((all) => all.map((s) => (s.id === id ? { ...s, ...fields } : s)));
+
+  const verify = useCallback(async (id) => {
+    const index = steps.findIndex((s) => s.id === id);
+    if (index < 0) return;
+    const step = steps[index];
+    const prev = index > 0 ? steps[index - 1].text : null;
+    setSelected(id);
+    patch(id, { status: 'running', detail: '', kind: '' });
+    setEvents([]);
+    try {
+      const result = await verifyStep({
+        step: step.text,
+        prev,
+        mode: exercise.mode,
+        kernel: kernelRef.current,
+        onEvent: (event) => setEvents((all) => [...all, event]),
+      });
+      const status = result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : 'unsupported';
+      patch(id, {
+        status,
+        kind: result.exact.kind,
+        detail: result.explanation,
+        domain: result.exact.domain?.length ? `vale para x ≠ ${result.exact.domain.join(', ')}` : '',
+        lean: result.lean,
+        candidate: result.candidate,
+      });
+      setEvents((all) => [...all, { type: 'verdict', verdict: result.verdict, explanation: result.explanation }]);
+    } catch (err) {
+      patch(id, { status: 'unsupported', detail: `error: ${err.message}` });
+    }
+  }, [steps, exercise.mode]);
+
+  const verifyAll = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    try {
+      for (const step of steps) await verify(step.id);
+    } finally {
+      runningRef.current = false;
+    }
+  }, [steps, verify]);
+
+  const addStep = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const id = `step-${Date.now()}`;
+    setSteps((all) => [...all, { id, text, status: 'idle', detail: '', kind: '', domain: '' }]);
+    setDraft('');
+    setTimeout(() => verify(id), 50);
+  };
+
+  const toggleMic = async () => {
+    if (mic === 'on') { dictation.stop(); setMic('off'); return; }
+    const ok = await dictation.start({
+      onText: (text) => setDraft(text),
+      onError: (message) => setEvents((all) => [...all, { type: 'tool', tool: 'dictado', ok: false, detail: message }]),
+    });
+    setMic(ok ? 'on' : 'off');
+  };
+
+  const selectedStep = steps.find((s) => s.id === selected) || null;
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <div className="brand">
+          <span className="logo">Pizarra</span>
+          <span className="tagline">cada paso, verificado por el kernel de Lean 4</span>
+        </div>
+        <div className="controls">
+          <select value={exercise.id} onChange={(e) => loadExercise(EXERCISES.find((x) => x.id === e.target.value))}>
+            {EXERCISES.map((ex) => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
+          </select>
+          <button onClick={toggleMic} className={mic === 'on' ? 'on' : ''}>{mic === 'on' ? 'escuchando…' : 'dictar'}</button>
+          <button onClick={verifyAll} className="primary">verificar todo</button>
+          <span className={`kernel ${kernelState}`}>{kernelState === 'ready' ? 'Lean listo' : kernelState === 'booting' ? (progress?.text || 'arrancando Lean…') : kernelState === 'failed' ? 'Lean no arrancó' : 'Lean frío'}</span>
+        </div>
+      </header>
+
+      <main className="stage">
+        <div className="canvas">
+          <Tldraw
+            shapeUtils={shapeUtils}
+            onMount={(editor) => {
+              editorRef.current = editor;
+              editor.setCamera({ x: 0, y: 0, z: 0.9 });
+            }}
+          />
+          <div className="composer">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') addStep(); }}
+              placeholder="Escribí el paso: lim x->2 (x^2-4)/(x-2) = 4"
+              aria-label="nuevo paso"
+            />
+            <button onClick={addStep}>agregar paso</button>
+          </div>
+        </div>
+
+        <aside className="panel">
+          <div className="panel-head">
+            <h2>Agente</h2>
+            <span className="hint">{exercise.consigna}</span>
+          </div>
+
+          {selectedStep ? (
+            <>
+              <div className="step-summary">
+                <code>{selectedStep.candidate || selectedStep.text}</code>
+                {selectedStep.domain && <span className="domain">{selectedStep.domain}</span>}
+              </div>
+              <button className="primary wide" onClick={() => verify(selectedStep.id)}>verificar este paso con Lean</button>
+            </>
+          ) : (
+            <p className="empty">Elegí un paso de la pizarra o agregá uno nuevo.</p>
+          )}
+
+          <ol className="trace">
+            {events.map((event, i) => (
+              <li key={i} className={`event ${event.type}`}>
+                {event.type === 'tool' && (
+                  <>
+                    <span className="tool">{event.tool}</span>
+                    <span className={event.ok === false ? 'bad' : event.ok === null ? 'muted' : 'good'}>
+                      {event.ok === false ? '✗' : event.ok === null ? '·' : '✓'}
+                    </span>
+                    <span className="detail">{event.detail}</span>
+                  </>
+                )}
+                {event.type === 'verdict' && <span className="verdict">{event.explanation}</span>}
+                {event.type === 'start' && <span className="muted">verificando <code>{event.step}</code></span>}
+              </li>
+            ))}
+          </ol>
+
+          {selectedStep?.lean?.theorem && (
+            <details className="theorem">
+              <summary>ver el teorema que verificó el kernel</summary>
+              <pre>{selectedStep.lean.theorem}</pre>
+              {selectedStep.lean.statement && <p className="statement">{selectedStep.lean.statement}</p>}
+            </details>
+          )}
+        </aside>
+      </main>
+    </div>
+  );
+}
