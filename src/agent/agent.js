@@ -96,7 +96,8 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
       if (usable) candidate = proposal.paso;
     }
   } catch (err) {
-    log({ tool: 'formalizar', ok: false, detail: `sin modelo: ${err.message}` });
+    // A failed call is a decision the product makes, not an exception on screen.
+    log({ tool: 'formalizar', ok: false, detail: 'el modelo no respondió; el paso se verifica igual' });
   }
 
   let exact = checkExact(candidate, prev);

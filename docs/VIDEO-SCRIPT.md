@@ -67,7 +67,7 @@ Rules for the take: every shot is a real run, no mockups, no cuts that hide a fa
 
 The take is shorter than the beats above: the app answers in a second, so the recording is 62 s of real run and the narration is written to that length. Same order, same rules.
 
-Recorded cut: 61.1 s in total, end card included.
+Recorded cut: 61.4 s in total, end card included. Final file: `media/pizarra-demo.mp4`.
 
 | clip | on screen | seconds | narration |
 | --- | --- | --- | --- |
