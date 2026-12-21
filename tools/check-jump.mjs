@@ -1,0 +1,13 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch();
+const page = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+await page.goto('https://pizarra.franutn23.workers.dev/?dev=1&j=' + Date.now(), { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__pizarraEditor && document.body.innerText.includes('kernel listo'), null, { timeout: 90000 });
+await page.waitForTimeout(1200);
+await page.locator('input[aria-label="nuevo paso"]').click();
+await page.keyboard.type('x^2-1 = (x-1)(x+1)', { delay: 30 });
+await page.locator('button', { hasText: 'agregar paso' }).first().click();
+await page.waitForTimeout(12000);
+console.log(await page.evaluate(() => window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'step').map((s) => s.props.text + ' [' + s.props.status + '] ' + (s.props.detail || '')).join('\n')));
+await page.screenshot({ path: '/tmp/jump.png' });
+await b.close();

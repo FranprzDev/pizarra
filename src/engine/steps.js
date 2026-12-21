@@ -129,6 +129,18 @@ export function checkExact(stepSrc, prevSrc = null) {
     }
   }
 
+  // Whatever came before, an identity has to start where the previous step
+  // ended, unless the previous step was an equation being worked on.
+  if (prevSrc) {
+    const prev = safeStep(prevSrc);
+    const prevL = prev ? toRF(prev.lhs) : null;
+    const prevR = prev ? toRF(prev.rhs) : null;
+    const prevIsEquation = prevL && prevR && !rfEqual(prevL, prevR);
+    if (prevR && !prevIsEquation && !rfEqual(prevR, L)) {
+      return bad('discontinuo', 'es verdadero, pero no se sigue del paso anterior: el lado derecho del anterior no es el izquierdo de este');
+    }
+  }
+
   if (rfEqual(L, R)) {
     const conds = [...new Set(domain.flatMap((d) => pRationalRoots(d).map(rStr)))];
     return ok('identity', 'los dos lados son iguales como funciones racionales', { domain: conds });

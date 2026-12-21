@@ -186,7 +186,7 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
   const usableProposal = proposal?.paso && parses(proposal.paso) ? proposal : null;
   const explanation = buildExplanation({ verdict, exact: definite && verdict === 'rechazado' ? originalExact : exact, lean, candidate, proposal: usableProposal });
   emit('done', { verdict });
-  return { verdict, candidate, exact, lean, proposal, explanation, trace, attempts };
+  return { verdict, candidate, exact, originalExact, lean, proposal, explanation, trace, attempts };
 }
 
 function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
@@ -195,7 +195,8 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
   if (verdict === 'verificado') parts.push('El kernel de Lean aceptó el paso.');
   else if (verdict === 'rechazado') {
     if (exact.ok === false && exact.kind !== 'unsupported') parts.push(`${exact.message.charAt(0).toUpperCase()}${exact.message.slice(1)}.`);
-    parts.push(`Lean no lo acepta${lean?.error ? `: ${lean.error}` : ''}.`);
+    // When the step does not follow from the previous one, Lean is not the reason.
+    if (exact.kind !== 'discontinuo') parts.push(`Lean no lo acepta${lean?.error ? `: ${lean.error}` : ''}.`);
   }
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);
   else if (verdict === 'ilegible') parts.push('No pude leer tu paso. Escribilo de nuevo, o corregí la versión que te muestro abajo.');
