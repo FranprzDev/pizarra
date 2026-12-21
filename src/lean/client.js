@@ -28,12 +28,26 @@ export class LeanKernel {
     this.ready = new Promise((resolve, reject) => {
       // The worker is created from a blob: a same-origin worker script never
       // finishes Emscripten's init here, while the same code as a blob does.
-      const workerUrl = `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}&v=${Date.now().toString(36)}`;
+      // `wv` busts the cache of the worker script itself; it must not leak into
+      // the asset URLs, or the 100 MB wasm would be re-downloaded every load.
+      const workerUrl = `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}&wv=${Date.now().toString(36)}`;
       const worker = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(new URL(workerUrl, location.href).href)});`], { type: 'text/javascript' })));
       this.worker = worker;
       let snapshotTried = false;
 
+      // A blob worker's first importScripts can lose a race with the page load;
+      // one retry is enough and it keeps a slow network from killing the board.
+      let retried = false;
       worker.onerror = (event) => {
+        if (!retried) {
+          retried = true;
+          this.progress?.({ fraction: 0.05, text: 'reintentando el kernel' });
+          try { worker.terminate(); } catch (e) { /* ignore */ }
+          this.ready = null;
+          this.worker = null;
+          setTimeout(() => this.boot(onProgress).then(resolve, reject), 600);
+          return;
+        }
         this.state = 'failed';
         reject(new Error(event.message || 'el worker de Lean no arrancó'));
       };

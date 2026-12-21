@@ -111,7 +111,47 @@ self.onmessage = async (event) => {
   }
 };
 
-function start() {
+// Emscripten streams the 100 MB wasm itself. In this worker that stream has
+// hung with no progress and no error, so the binary is fetched here first, with
+// visible progress, and handed to the module as `wasmBinary`.
+async function fetchWasm(url) {
+  const started = performance.now();
+  const response = await fetch(url, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error('wasm fetch: ' + response.status);
+  const total = Number(response.headers.get('content-length') || 0);
+  if (!response.body) return await response.arrayBuffer();
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  let lastPost = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    const now = performance.now();
+    if (now - lastPost > 400) {
+      lastPost = now;
+      const mb = (received / 1048576).toFixed(0);
+      const of = total ? ' / ' + (total / 1048576).toFixed(0) + ' MB' : ' MB';
+      post('progress', { data: 'bajando el kernel ' + mb + of });
+    }
+  }
+  if (total && received !== total) {
+    throw new Error('descarga incompleta: ' + received + ' de ' + total + ' bytes');
+  }
+  const buffer = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
+  post('progress', { data: 'kernel descargado en ' + Math.round((performance.now() - started) / 1000) + ' s, compilando' });
+  return buffer.buffer;
+}
+
+let starting = false;
+
+async function start() {
+  if (starting) return;
+  starting = true;
   post('debug', { data: 'start base=' + base });
   self.Module = {
     locateFile: (path) => base + path + assetQ,
@@ -146,10 +186,13 @@ function start() {
     onAbort: (what) => { moduleReady = false; post('error', { data: 'Aborted: ' + (what || 'unknown') }); },
   };
   try {
+    post('debug', { data: 'downloading ' + base + 'lean.wasm' + assetQ });
+    self.Module.wasmBinary = await fetchWasm(base + 'lean.wasm' + assetQ);
     post('debug', { data: 'importing ' + base + 'lean.js' });
     importScripts(base + 'lean.js' + assetQ);
     post('debug', { data: 'imported keys=' + Object.keys(self.Module).length });
   } catch (e) {
+    starting = false;
     post('error', { data: 'Failed to load lean.js: ' + ((e && e.message) || e) });
   }
 }
