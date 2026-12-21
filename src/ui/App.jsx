@@ -7,6 +7,7 @@ import { dictation } from './dictation.js';
 import { EXERCISES } from './exercises.js';
 
 const STEP_H = 128;
+const STEP_TOP = 80;
 const STEP_GAP = 44;
 
 export function App() {
@@ -50,7 +51,8 @@ export function App() {
     steps.forEach((step, index) => {
       const id = createShapeId(step.id);
       const existing = editor.getShape(id);
-      const y = index * (STEP_H + STEP_GAP);
+      // Leave room for tldraw's own top-left toolbar: a card at y=0 sits under it.
+      const y = STEP_TOP + index * (STEP_H + STEP_GAP);
       if (!existing) {
         editor.createShape({ id, type: 'step', x: 120, y, props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
       } else {
