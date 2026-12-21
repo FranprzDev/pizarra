@@ -2,7 +2,7 @@
 
 **Every step, checked.**
 
-Pizarra is a canvas for a first calculus course. The student writes a solution one step at a time, each step as a card on a tldraw board, and every step is checked as it is written. Two things decide whether a step holds: an exact-arithmetic engine that answers in about a millisecond, and the real Lean 4 kernel running in a Web Worker. A language model reads what the student typed and formalises it. It never decides whether a step is correct.
+Pizarra is a canvas for a first calculus course. The student solves the exercise by hand, with the pen, and each line of ink is read, typeset and checked as it lands. Two things decide whether a step holds: an exact-arithmetic engine that answers in about a millisecond, and the real Lean 4 kernel running in a Web Worker. Language models read the handwriting and formalise the step. They never decide whether it is correct.
 
 ![Pizarra: every step, checked](assets/pizarra-cover.png)
 
@@ -18,15 +18,16 @@ An AI tutor fixes the wait and creates a worse problem. In calculus a wrong step
 
 ## How a step is checked
 
-1. **Parse.** `src/engine/parse.js` reads what the student wrote: `lim x->2 (x^2-4)/(x-2) = 4`, `d/dx (x^3-3x^2+2x) = 3x^2-6x+2`, `int (3x^2+2x) dx = x^3+x^2+C`, `2x+3 = 7`.
-2. **Decide exactly.** `src/engine/steps.js` works with BigInt rationals, never floats. Identities are compared as rational functions, derivatives are differentiated, primitives are checked by differentiating the answer, limits cancel `(x-a)` and substitute, equation steps must keep the same solution. Identity steps also report where the denominators vanish, so the app can say `vale para x ≠ 2` instead of pretending the equality is global.
-3. **Compile to Lean.** `src/lean/codegen.js` turns the step into a theorem over integer polynomial lists, and `src/lean/prelude.js` gives Lean the operations to recompute with. The kernel evaluates the product, the derivative or the substitution itself and compares the result with the claim:
+1. **Read the ink.** The strokes of one line are rasterised off the board and sent to a vision model on Workers AI, which only transcribes: `lim x->2 (x^2-4)/(x-2) = 4`, `d/dx (x^3-3x^2+2x) = 3x^2-6x+2`, `int (3x^2+2x) dx = x^3+x^2+C`, `2x+3 = 7`. The transcription is shown for the student to accept or fix, and the ink is replaced by the typeset card in the same place. The keyboard is the accessible fallback.
+2. **Parse.** `src/engine/parse.js` reads what the student wrote: `lim x->2 (x^2-4)/(x-2) = 4`, `d/dx (x^3-3x^2+2x) = 3x^2-6x+2`, `int (3x^2+2x) dx = x^3+x^2+C`, `2x+3 = 7`.
+3. **Decide exactly.** `src/engine/steps.js` works with BigInt rationals, never floats. Identities are compared as rational functions, derivatives are differentiated, primitives are checked by differentiating the answer, limits cancel `(x-a)` and substitute, equation steps must keep the same solution. Identity steps also report where the denominators vanish, so the app can say `vale para x ≠ 2` instead of pretending the equality is global.
+4. **Compile to Lean.** `src/lean/codegen.js` turns the step into a theorem over integer polynomial lists, and `src/lean/prelude.js` gives Lean the operations to recompute with. The kernel evaluates the product, the derivative or the substitution itself and compares the result with the claim:
 
    ```lean
    theorem paso_2 : Pz.pmul [-4, 0, 1] [1] = Pz.pmul [2, 1] [-2, 1] := by decide
    ```
 
-4. **The agent.** `src/agent/agent.js` asks the model to formalise the step, runs the exact engine and the kernel as tools, reads the kernel's own error message, and may retry the formalisation, never the maths. If the exact engine already rejected what the student wrote, the verdict stays rejected.
+5. **The agent.** `src/agent/agent.js` asks the model to formalise the step, runs the exact engine and the kernel as tools, reads the kernel's own error message, and may retry the formalisation, never the maths. If the exact engine already rejected what the student wrote, the verdict stays rejected.
 
 Every tool call is printed in a panel next to the canvas, and the theorem that was checked can be expanded under the step.
 
@@ -63,7 +64,7 @@ The page sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embed
 2. The exact engine checks the canonical step. If the engine cannot parse it, the loop falls back to the student's raw text, so a bad formalisation never hides a correct step.
 3. The Lean kernel checks the theorem for that step, with the previous step in scope.
 4. If the kernel rejects it, the model gets the kernel's message and at most two attempts to fix the formalisation. A repair never touches the student's text, and it cannot launder a wrong step: when the exact engine already rejected what the student wrote, the verdict stays rejected.
-5. The result is one of four verdicts: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, or not verified.
+5. The result is one of five verdicts: verified by the kernel, exact by the engine but outside Lean's reach, rejected with the kernel's reason, illegible (the engine could not read the step and what the kernel checked was the model's rewrite, so no green card), or not verified.
 
 If Workers AI is unreachable or its daily quota is spent, the trace says `sin modelo` and the loop keeps checking the raw step with both checkers. Verification does not depend on the model being alive.
 
@@ -71,7 +72,7 @@ The design and the failure paths are in [docs/architecture.md](docs/architecture
 
 ## What you can try
 
-The demo opens on a limit solved by factoring. Four exercises ship with it: the limit, `d/dx (x^3-3x^2+2x)`, `int (3x^2+2x) dx`, and `2x+3 = 7` solved step by step. Add a step on the canvas and it is checked on the spot, by typing or by continuous Spanish dictation.
+The demo opens on a limit solved by factoring. Four exercises ship with it: the limit, `d/dx (x^3-3x^2+2x)`, `int (3x^2+2x) dx`, and `2x+3 = 7` solved step by step. Draw a line with the pen and it becomes a card that is checked on the spot; type in the composer if the pen is not an option, or dictate in Spanish. The board survives a reload.
 
 Break one on purpose:
 
@@ -118,7 +119,7 @@ npm run build && npx wrangler deploy
 
 `npm run test:lean` needs `lean` on PATH (`elan toolchain install stable`).
 
-`wrangler.toml` serves `dist/` as static assets and binds Workers AI as `AI`. There is no API key anywhere: the binding is the credential, and nothing secret reaches the browser or the repo. The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, called with `temperature: 0` and `max_tokens: 400`. `GET /api/health` reports the model name; `POST /api/agent` is the only route that spends quota.
+`wrangler.toml` serves `dist/` as static assets and binds Workers AI as `AI`. There is no API key anywhere: the binding is the credential, and nothing secret reaches the browser or the repo. Two routes spend quota: `POST /api/recognize` transcribes one handwritten line with a vision model, and `POST /api/agent` formalises a step with `@cf/meta/llama-3.3-70b-instruct-fp8-fast` at `temperature: 0` and `max_tokens: 400`. `GET /api/health` reports the model name.
 
 ## Layout
 
@@ -126,11 +127,12 @@ npm run build && npx wrangler deploy
 src/engine/        exact rationals, polynomials, parser, step decisions
 src/lean/          Lean prelude, codegen, the kernel client
 src/agent/         the formalise-check-repair loop
-src/ui/            tldraw canvas, step cards, dictation, agent panel
+src/ui/            tldraw canvas, step cards, the pen, dictation, agent panel
 public/            the Lean host worker, its assets, the response headers
 worker/            Cloudflare Worker: static assets, the model proxy, the Lean runtime
 test/              node --test suites
 scripts/           engine smoke test, Lean fixture runner for CI
+tools/             development and recording scripts, not part of the app
 ```
 
 ## Limits
@@ -141,7 +143,8 @@ scripts/           engine smoke test, Lean fixture runner for CI
 - The kernel is heavy on a cold browser: a 70 MB WebAssembly module plus a 74 MB snapshot, cached at the edge and by the browser. The first load is the slow one; after that the kernel is ready in about a second. On a phone the engine is the whole product.
 - The interface and the dictation grammar are Spanish only.
 - Workers AI has a daily free quota and the route is not rate limited yet. When the quota runs out, the loop keeps checking and the explanations stop.
-- No accounts, no database, no history. A reload starts a new exercise.
+- No accounts and no server-side storage: the board is kept in the browser's localStorage, so a reload keeps the exercise and clearing site data erases it.
+- Handwriting leaves the device: a line of ink is sent as an image to the vision model to be transcribed. Typing keeps that line local until the step is formalised.
 
 ## Credits
 

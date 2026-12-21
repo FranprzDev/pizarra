@@ -115,7 +115,11 @@ export function App() {
     if (index < 0) return;
     const step = all[index];
     const prev = index > 0 ? all[index - 1].text : null;
+    // Keep the poll's idea of the selection in step with this one: otherwise a
+    // later deselect never reaches the component and the composer keeps
+    // offering to update a card the student already left.
     setSelected(id);
+    lastSelectedRef.current = id;
     patch(id, { status: 'running', detail: '', kind: '' });
     setEvents([]);
     try {

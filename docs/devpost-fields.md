@@ -14,7 +14,7 @@ Pizarra
 
 ## Elevator pitch (short description)
 
-A calculus canvas where every step is checked as it is written, by exact arithmetic and by the Lean 4 kernel. The AI formalises the step and explains it. It never decides.
+A calculus canvas where the student solves by hand and every line of ink is read, typeset and checked, by exact arithmetic and by the Lean 4 kernel. The AI reads and explains. It never decides.
 
 ## Track
 
@@ -38,13 +38,13 @@ Students in Análisis Matemático I check their work against the answer key. Tha
 
 ### What it does
 
-Pizarra is a canvas where the student writes a solution one step at a time. Every step is checked the moment it is written, by two independent checkers: an exact-arithmetic engine in the browser, and the real Lean 4 kernel compiled to WebAssembly. A language model reads what the student typed, formalises it into the notation the checkers accept, and explains the result. It cannot mark a step correct: the verdict comes from the engine or the kernel, and the interface says which one decided. Steps can be typed or dictated in Spanish.
+Pizarra is a canvas where the student solves the exercise by hand. Every line of ink is transcribed, typeset into a card and checked the moment it lands, by two independent checkers: an exact-arithmetic engine in the browser, and the real Lean 4 kernel compiled to WebAssembly. A language model reads what the student typed, formalises it into the notation the checkers accept, and explains the result. It cannot mark a step correct: the verdict comes from the engine or the kernel, and the interface says which one decided. Typing is the accessible fallback, and steps can also be dictated in Spanish.
 
 ### How we built it
 
-Three layers. The exact engine works with BigInt rationals, never floats: identities are compared as rational functions, derivatives are differentiated symbolically, primitives are checked by differentiating the answer, limits cancel the singular factor, and equation steps must keep the same solution. It answers in about a millisecond and reports the domain, so the app can say "vale para x ≠ 2" instead of pretending an equality is global.
+Three layers. The first is the reading: the strokes of a handwritten line are rasterised and sent to a vision model that only transcribes, with an instruction that forbids solving or simplifying, and the student accepts or fixes what it read before anything is checked. The second is the exact engine, which works with BigInt rationals, never floats: identities are compared as rational functions, derivatives are differentiated symbolically, primitives are checked by differentiating the answer, limits cancel the singular factor, and equation steps must keep the same solution. It answers in about a millisecond and reports the domain, so the app can say "vale para x ≠ 2" instead of pretending an equality is global.
 
-The kernel layer compiles every step into a theorem over integer coefficient lists, with a small prelude that gives Lean `padd`, `pmul`, `pderiv` and `peval`. The kernel recomputes the arithmetic itself and closes the goal with `decide`, or with `omega` for linear equation steps, where the previous line becomes the hypothesis. Mathlib is not involved, which is what makes the runtime small enough to run in a browser.
+The third is the kernel layer, which compiles every step into a theorem over integer coefficient lists, with a small prelude that gives Lean `padd`, `pmul`, `pderiv` and `peval`. The kernel recomputes the arithmetic itself and closes the goal with `decide`, or with `omega` for linear equation steps, where the previous line becomes the hypothesis. Mathlib is not involved, which is what makes the runtime small enough to run in a browser.
 
 The agent is a bounded loop: formalise with a model on Workers AI, call the exact engine, call the kernel, read the kernel's own error, and retry the formalisation at most twice. It never retries the mathematics. If the exact engine already rejected what the student wrote, a repair may change notation but the verdict stays rejected, so the loop cannot launder a wrong step into a verified one. Every tool call is printed in a panel next to the canvas.
 
@@ -52,7 +52,7 @@ The agent is a bounded loop: formalise with a model on Workers AI, call the exac
 
 Getting a proof assistant to answer at typing speed in a browser. The first version downloaded a 330 MB WebAssembly build and could only prove linear steps; the current one boots a smaller runtime, keeps it warm in a worker, and checks derivatives, primitives and limits as well, because the prelude makes the kernel redo the arithmetic instead of trusting the engine.
 
-The other hard part was honesty. It is easy to let a language model smooth over a failure, and that is the one thing this product cannot do. The four verdicts, the anti-laundering rule and the visible trace all exist for that reason.
+The other hard part was honesty. It is easy to let a language model smooth over a failure, and that is the one thing this product cannot do. The five verdicts, the two guards and the visible trace all exist for that reason.
 
 ### Accomplishments we're proud of
 
@@ -79,7 +79,7 @@ The project builds on a prototype from December 18: a list of text cards with an
 
 ### Gallery
 
-- `pizarra-cover.png`: title card with the theorem and the four verdicts.
+- `pizarra-cover.png`: title card with the theorem and the verdict vocabulary.
 - `pizarra-architecture.png`: the three layers and where each check runs.
 
 ---
@@ -92,7 +92,7 @@ Pizarra
 
 ## Elevator pitch (short description)
 
-An autonomous agent that verifies a calculus student's step with two independent checkers, an exact engine and the Lean 4 kernel, and is not allowed to produce a verdict itself.
+An agent that reads a handwritten calculus step and verifies it with two independent checkers, an exact engine and the Lean 4 kernel, and is not allowed to produce a verdict itself.
 
 ## Category
 
@@ -113,7 +113,7 @@ React, tldraw, Lean 4, WebAssembly, Cloudflare Workers, Workers AI, Llama 3.3, V
 
 ### What it does
 
-A student writes a calculus solution on a tldraw canvas, one card per step. For every card the agent formalises what the student typed, calls an exact-arithmetic engine, calls the Lean 4 kernel, reads the diagnostics, repairs the formalisation at most twice, and explains the outcome. The student sees a verdict per card and the trace of the loop behind it.
+A student solves a calculus exercise by hand on a tldraw canvas. Each line of ink is transcribed, accepted, and turned into a card. For every card the agent formalises the step, calls an exact-arithmetic engine, calls the Lean 4 kernel, reads the diagnostics, repairs the formalisation at most twice, and explains the outcome. The student sees a verdict per card and the trace of the loop behind it.
 
 ### Why it is an agent and not a wrapper
 

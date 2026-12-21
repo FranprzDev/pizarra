@@ -4,7 +4,7 @@ Pizarra checks a student's calculus step with two independent checkers and one l
 
 ## What the system is
 
-A student writes the steps of an Análisis Matemático I exercise on a tldraw canvas, one card per step, chained from top to bottom. Each step is checked as it is written: first by an exact-arithmetic engine in the browser, then by the Lean 4 kernel running in a Web Worker. A language model reads what the student typed, proposes the canonical form, and explains the result. The kernel and the engine produce the verdicts.
+A student solves an Análisis Matemático I exercise by hand on a tldraw canvas. Each line of ink is rasterised and transcribed by a vision model, shown for the student to accept, and turned into a card chained below the previous one. Each step is then checked as it lands: first by an exact-arithmetic engine in the browser, then by the Lean 4 kernel running in a Web Worker. A second model call proposes the canonical form and explains the result. The kernel and the engine produce the verdicts.
 
 ## The constraint that shapes everything
 
@@ -20,16 +20,24 @@ So the design starts from one rule: only the exact engine and the Lean kernel ca
 
 | Component | File | Runs | Responsibility |
 | --- | --- | --- | --- |
-| Canvas | `src/ui/App.jsx`, `src/ui/StepShape.jsx` | browser | tldraw board, one card per step, the composer, the panel with the trace |
+| Canvas | `src/ui/App.jsx`, `src/ui/StepShape.jsx` | browser | tldraw board, the pen, one card per step, the composer, the panel with the trace |
+| Ink reader | `worker/index.js` (`POST /api/recognize`) | Cloudflare, Workers AI | rasterises one line of strokes, transcribes it with a vision model, returns the step and a confidence |
 | Exact engine | `src/engine/` | browser | parser, exact rationals, rational functions, per-step decisions, domain conditions |
 | Lean layer | `src/lean/prelude.js`, `codegen.js`, `client.js`, `public/lean-worker.js` | browser, Web Worker | the `Pz` prelude, one theorem per step, the kernel boot, the compile, diagnostics mapped back |
 | Dictation | `src/ui/dictation.js` | browser | Spanish speech to the parser's notation, deterministic, no model |
 | Agent | `src/agent/agent.js` | browser | formalize, call both checkers, repair at most twice, explain |
+| Board store | `localStorage` | browser | keeps the exercise across reloads |
 | Worker | `worker/index.js` | Cloudflare | static assets, `POST /api/agent` on Workers AI, `/lean/*` runtime proxy with edge cache |
 
 ```
 student
-  │  writes a step in the composer, or dictates it
+  │  writes a line by hand on the board (or types, or dictates)
+  ▼
+┌──────────────────────────────────────────────────────────────┐
+│ ink → POST /api/recognize → vision model transcribes the line │
+│ the student accepts it, and the ink becomes a card            │
+└──────────────────────────────────────────────────────────────┘
+  │
   ▼
 ┌──────────────────────────────────────────────────────────────┐
 │ tldraw canvas: one card per step, chained, each with a mark  │
@@ -57,12 +65,13 @@ The loop runs in the page, not on the server. The browser already holds the engi
 
 `verifyStep({ step, prev, mode, kernel, onEvent })` in `src/agent/agent.js`:
 
+0. **Transcribe the ink.** Every 700 ms the page checks the board. Strokes that share a horizontal band are one line; a line is read only once the pen is up and the line has not changed for 1.2 s. The strokes are drawn onto a white canvas and posted as a PNG to `POST /api/recognize`, which asks a vision model to transcribe and nothing else: the instruction forbids solving, simplifying or adding steps, and unreadable parts must come back as `?` with low confidence. The transcription is shown for the student to accept or fix, and only then does the ink become a card.
 1. **Formalize.** One model call with a system prompt that fixes the grammar and forbids changing the numbers or the meaning. The model answers JSON: `{ paso, tipo, notas }`. If the call fails, the loop records `sin modelo: <reason>` and continues with the raw text.
-2. **Exact check.** `checkExact(candidate, prev)` returns `{ ok, kind, message, domain? }`, with `kind` one of `identity`, `equation`, `derivative`, `integral`, `limit`, `given`, `unsupported`. If the formalization is unsupported but the student's raw text is not, the loop falls back to the raw text.
+2. **Exact check.** `checkExact(candidate, prev)` returns `{ ok, kind, message, domain? }`, with `kind` one of `identity`, `equation`, `derivative`, `integral`, `limit`, `given`, `discontinuo`, `unsupported`. `discontinuo` is the useful one for a student: the step is true, but it does not start where the previous one ended, so the message says that instead of calling the step wrong. If the formalization is unsupported but the student's raw text is not, the loop falls back to the raw text.
 3. **Kernel check.** `buildLeanFile([candidate], { mode })` produces the theorem for that step, with the previous step in scope for equation mode. `kernel.check(code)` compiles it in the worker and returns the diagnostics with line numbers.
 4. **Repair.** If the kernel reports an error on this step's lines, the model gets the kernel's message and one more attempt, at most two in total. A repair replaces the formalization, never the student's text.
-5. **Anti-laundering guard.** If the exact engine already rejected what the student wrote with a definite verdict, a repair may change notation but not the relation, and the verdict stays rejected. Without this guard a wrong derivative could be repaired into a correct one and come back verified, which is the one failure an education tool cannot have.
-6. **Verdict.** `verificado` when the kernel accepted it, `rechazado` when the kernel rejected it, `exacto` when the engine confirmed it but the step is outside Lean's reach, `sin verificar` otherwise, each with a sentence built from the checker's own message.
+5. **Two guards, both about whose step is being judged.** If the exact engine already rejected what the student wrote with a definite verdict, a repair may change notation but not the relation, and the verdict stays rejected. Without that guard a wrong derivative could be repaired into a correct one and come back verified. And if the engine could not read the step at all, then whatever the kernel checked is the model's rewrite: a green card there would be a verdict on a step the student never wrote, so the verdict is `ilegible` and the trace says so.
+6. **Verdict.** `verificado` when the kernel accepted it, `rechazado` when the kernel rejected it, `exacto` when the engine confirmed it but the step is outside Lean's reach, `ilegible` when the engine could not read the step and the kernel only checked the model's rewrite, `sin verificar` otherwise. Each comes with a sentence built from the checker's own message.
 7. **Trace.** Every step emits an event (`formalizar`, `motor exacto`, `kernel de Lean`, `reintento`, `verdict`), and the panel prints them in order. The theorem that was checked can be expanded under the card.
 
 A real run of the last step of the linear exercise, `x = 2` after `2x = 4`:
@@ -87,12 +96,15 @@ verdict            El kernel de Lean aceptó el paso.
 
 | Tool | Implementation | Input | Output | Fails when |
 | --- | --- | --- | --- | --- |
+| `transcribir` | vision model, one completion | PNG of one handwritten line | `{ paso, confianza }` | no vision model available, unreadable line, image over 4 MB |
 | `formalizar` | model, one completion | step, previous step | `{ paso, tipo, notas }` | no model, quota, non-JSON answer |
-| `motor exacto` | `checkExact` | canonical step, previous step | `{ ok, kind, message, domain? }` | the expression is outside the parser or the supported families |
-| `kernel de Lean` | `buildLeanFile` + `LeanKernel.check` | one step, mode | diagnostics with line numbers, the theorem, the statement, elapsed ms | the step produces no theorem, the kernel is not ready, the check exceeds three minutes |
+| `motor exacto` | `checkExact` | canonical step, previous step | `{ ok, kind, message, domain? }`, including `discontinuo` when the step does not follow from the previous one | the expression is outside the parser or the supported families |
+| `kernel de Lean` | `buildLeanFile` + `LeanKernel.check` | one step, the previous step, mode | diagnostics with line numbers, the theorem, the statement, elapsed ms | the step produces no theorem, the kernel is not ready, the check exceeds three minutes |
 | `reintento` | model, one completion | original step, proposal, kernel error | a new proposal | the second attempt also fails, or the guard rejects the change |
 
 Every tool returns a reason, never just a boolean. The reason is what the model reads when it repairs and what the student reads when the loop stops.
+
+The path that runs by default lets the model choose which tool to run (`check_exact`, `check_kernel`, `rules`) instead of following a fixed order: the trace names the tool it asked for and what came back. `?agent=deterministic` restores the fixed pipeline, and that same pipeline answers whenever the model picks no tool at all or the call fails, so the checkers keep working without a model. The rule holds on both paths: the kernel is the only tool that can return a verdict, and a green card always needs it.
 
 ## The kernel
 
@@ -112,14 +124,15 @@ The page is served with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Ori
 
 ## State
 
-The state of an exercise is a list of steps, each with its text, status, the canonical form that was checked, the engine's kind and domain, the explanation, and the Lean result. It lives in React state in the page; the canvas mirrors it into shapes. There is no database, no account and no history: a reload starts over.
+The state of an exercise is a list of steps, each with its text, status, the canonical form that was checked, the engine's kind and domain, the explanation, and the Lean result. It lives in React state in the page, the canvas mirrors it into shapes, and a slim copy is written to `localStorage` so a reload keeps the exercise. There is no database and no account.
 
-That is a deliberate trade. It costs progress over time, and it buys nothing to leak, nothing to migrate, and no way for a stale record to disagree with a fresh check.
+That is a deliberate trade. It costs any view across devices or over time, and it buys nothing to migrate and no server-side record of a student's work. Clearing site data erases the exercise.
 
 ## Failure handling
 
 | Failure | What the student sees | What the system does |
 | --- | --- | --- |
+| Vision model unavailable | `no pude leer el trazo` next to the line, the ink stays on the board | the student can type the step instead |
 | Model unreachable, quota spent, or binding missing | the trace says `sin modelo: ...`, checks keep running | falls back to the raw step, no retries queued |
 | Model answers prose instead of JSON | the raw step is checked | the proposal is discarded |
 | Formalization unsupported by the engine | the raw step's verdict | retries the engine with the student's own text |
@@ -165,6 +178,7 @@ What it cannot do, and the code says so per step: quotient-rule derivatives (the
 
 - There is no model API key anywhere. The Worker uses the `AI` binding, so the credential never exists in the bundle, the repo or the client.
 - `POST /api/agent` validates the payload: a non-empty list of at most 8 messages, each under 4000 characters, `max_tokens: 400`, `temperature: 0`. It does not rate limit per client yet, which is the main open hole, since the free quota is shared by every visitor.
+- Handwriting leaves the device: a line of ink is sent as a PNG to the vision model to be transcribed. Typing keeps that line local until the step is formalised.
 - Student step text is sent to the model on every check, by design: the model is the formalizer. The deterministic fallback keeps the checkers working when it is not.
 - Dictation uses the browser's speech recognition, which in Chrome and Edge processes audio at the browser vendor. Typing needs no network.
 - No accounts, no storage, no analytics on step content.
@@ -195,7 +209,7 @@ For the full system, a reviewer can check these by hand in a few minutes:
 For the video, about two and a half minutes. Every shot is a real run.
 
 1. **The problem, 15 s.** A general chatbot confidently returns a wrong derivative, then the same step on Pizarra is rejected with the reason. The contrast is the pitch.
-2. **The canvas, 20 s.** Build the limit exercise card by card, each card marked as it lands, one wrong card in red with its reason.
+2. **The canvas, 20 s.** Write the limit exercise line by line with the pen, each line read, typeset and marked as it lands, one wrong line in red with its reason.
 3. **The trace, 20 s.** Open the panel and show the loop: formalize, exact engine, kernel, verdict. Open the theorem and show that the kernel is the one deciding.
 4. **The kernel, 30 s.** The linear exercise: each step accepted by `omega`, the statement expanded. Say what `omega` is proving: the previous equation implies the next one.
 5. **The honest edge, 20 s.** A quotient derivative or a `sin` step: marked as outside both checkers, with the engine's verdict standing. Say the sentence: where the kernel cannot reach, the tool says so.

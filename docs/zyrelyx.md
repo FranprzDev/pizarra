@@ -5,7 +5,7 @@ Requirements covered: working build and live deployment, source code, technical 
 
 ## One line
 
-An autonomous agent that verifies a calculus student's step with two independent checkers, an exact-arithmetic engine and the Lean 4 kernel, and is not allowed to produce a verdict itself.
+An agent that reads a handwritten calculus step, formalises it, and verifies it with two independent checkers, an exact-arithmetic engine and the Lean 4 kernel, and is not allowed to produce a verdict itself.
 
 Live deployment: https://pizarra.franutn23.workers.dev
 Repository: https://github.com/FranprzDev/pizarra
@@ -13,7 +13,7 @@ Walkthrough video: (link)
 
 ## What the system does
 
-A student writes a solution on a tldraw canvas, one shape per step. Each step is checked as it is written. The agent reads the step, proposes the canonical form, calls the exact engine, calls the Lean kernel, reads the diagnostics, repairs the formalization when it was the formalization that failed, and explains the outcome. The student sees a mark per step and the trace of the loop behind it.
+A student solves the exercise by hand on a tldraw canvas. Each line of ink is transcribed by a vision model, accepted by the student, and turned into a card; each card is then checked as it lands. The agent reads the step, proposes the canonical form, calls the exact engine, calls the Lean kernel, reads the diagnostics, repairs the formalization when it was the formalization that failed, and explains the outcome. The student sees a mark per step and the trace of the loop behind it.
 
 The domain is deliberately narrow. Análisis Matemático I is the course where a wrong step is quiet: a derivative with one term off reads exactly like a correct one. That is where an AI tutor's fluency becomes a liability, and where this agent earns its keep.
 
@@ -23,7 +23,7 @@ The domain is deliberately narrow. Análisis Matemático I is the course where a
 
 **Real tools with real failure modes.** The agent calls the same functions the interface calls. `checkExact` answers in about a millisecond and can say "unsupported". `buildLeanFile` plus `LeanKernel.check` compiles a theorem in a Web Worker and returns diagnostics with line numbers and the compile time, or a note saying the step produced no theorem. Tools return reasons, not booleans, and the loop consumes the reasons.
 
-**A guardrail that is architectural, not a prompt.** The model cannot mark a step correct. The verdict is computed from the kernel's diagnostics and the engine's result, and the interface names which checker decided. A hallucinated theorem, a prompt injection inside a step, or a model outage changes the explanation and never the verdict.
+**Guardrails that are architectural, not a prompt.** The model cannot mark a step correct, a repair cannot launder a wrong step into a verified one, and when the engine cannot read what the student wrote the verdict is `ilegible` instead of green, because a verdict on the model's rewrite would be a verdict on a step nobody wrote. The verdict is computed from the kernel's diagnostics and the engine's result, and the interface names which checker decided. A hallucinated theorem, a prompt injection inside a step, or a model outage changes the explanation and never the verdict.
 
 **Graceful degradation.** With Workers AI unavailable or its daily quota spent, the loop records `sin modelo`, checks the raw step with both checkers and keeps working. Verification does not depend on the model being alive.
 
@@ -37,7 +37,7 @@ student → canvas step → agent loop → {exact engine | Lean 4 kernel} → ve
                             └──── reason ─────────┘
 ```
 
-The loop runs in the page, next to the engine, the kernel and the student's steps, so a keystroke never becomes a server round trip. The Worker serves the bundle and exposes one route, `POST /api/agent`, which forwards at most eight messages to Workers AI with `temperature: 0` and `max_tokens: 400`. The binding is the credential: there is no API key in the repo, in the bundle or in the browser.
+The loop runs in the page, next to the engine, the kernel and the student's steps, so a keystroke never becomes a server round trip. The Worker serves the bundle, exposes `POST /api/recognize` for the vision transcription and `POST /api/agent`, which forwards at most eight messages to Workers AI with `temperature: 0` and `max_tokens: 400`. The binding is the credential: there is no API key in the repo, in the bundle or in the browser.
 
 Four decisions a judge may want to argue with:
 
@@ -56,6 +56,7 @@ The model is `@cf/meta/llama-3.3-70b-instruct-fp8-fast` on Cloudflare Workers AI
 
 | Case | Behavior |
 | --- | --- |
+| Vision model unavailable | the line stays as ink with `no pude leer el trazo`, and the student can type it |
 | Model down, quota spent, or binding missing | trace records `sin modelo`, both checkers keep running on the raw step |
 | Model answers prose instead of JSON | the proposal is discarded, the raw step is checked |
 | Formalization unsupported by the engine | the engine retries with the student's own text |

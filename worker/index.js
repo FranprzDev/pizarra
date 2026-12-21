@@ -91,7 +91,7 @@ export default {
       const image = Array.from(bytes);
       // The image travels inside the message, as a content part: these models
       // ignore a top-level image field and answer that they got no picture.
-      const instruction = 'You transcribe one handwritten line of mathematics. Transcribe exactly what is written, character by character, and change nothing else. Notation: ^ for powers, / for fractions, a space on both sides of = and of ->, * only between a number and a letter. Do not solve it, do not simplify it, do not add steps. If a part is unreadable, write ? for that part and set confianza to baja. Answer with one JSON object and nothing else: {"paso": "<what is written>", "confianza": "alta"|"media"|"baja"}.';
+      const instruction = 'You transcribe one handwritten line of mathematics. Transcribe exactly what is written, character by character, and change nothing else. Notation: ^ for powers, / for fractions, a space on both sides of = and of ->, * only between a number and a letter. Do not solve it, do not simplify it, do not add steps. This is finger or mouse handwriting, not print: a small curve on a baseline is a digit 2, not Z or a sigma; variables are lowercase (x, y, n) unless the letter is clearly capital; never output a Greek letter unless it is unmistakable. If a part is unreadable, write ? for that part and set confianza to baja. Answer with one JSON object and nothing else: {"paso": "<what is written>", "confianza": "alta"|"media"|"baja"}.';
       const messages = [
         { role: 'user', content: [{ type: 'image_url', image_url: { url: dataUrl } }, { type: 'text', text: instruction }] },
       ];

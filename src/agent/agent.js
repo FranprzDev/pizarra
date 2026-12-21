@@ -281,9 +281,9 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
 }
 
 /**
- * The same verdict, but the model decides which checkers run.
- * It is opt-in (`?agent=tools`) until it has been measured; the deterministic
- * path above stays the default so the demo cannot regress.
+ * The same verdict, but the model decides which checkers run. This is the
+ * default path: `?agent=deterministic` restores the fixed pipeline above, which
+ * also answers here whenever the model picks no tool or the call fails.
  */
 export async function verifyStepWithTools({ step, prev = null, mode = 'auto', kernel, fetchImpl = fetch, onEvent = () => {} }) {
   const emit = (type, data) => onEvent({ type, ...data });
@@ -405,7 +405,10 @@ export async function verifyStepWithTools({ step, prev = null, mode = 'auto', ke
     const fallback = await verifyStep({ step, prev, mode, kernel, fetchImpl, onEvent });
     return { ...fallback, trace: [...trace, ...fallback.trace], fallback: true };
   }
-  const verdict = lean?.ok === true ? 'verificado' : lean?.ok === false ? 'rechazado' : exact?.ok ? 'exacto' : 'sin verificar';
+  // The exact engine deciding that a step does not follow is a verdict, not a
+  // gap: the card must say so instead of falling back to "out of scope".
+  const decidedReject = Boolean(exact && exact.ok === false && exact.kind !== 'unsupported');
+  const verdict = lean?.ok === true ? 'verificado' : lean?.ok === false ? 'rechazado' : decidedReject ? 'rechazado' : exact?.ok ? 'exacto' : 'sin verificar';
   // The model's word alone never paints a card: the checks in the trace decide.
   const backed = (verdict === 'verificado' && checkedKernel) || (verdict === 'exacto' && checkedExact) || verdict === 'rechazado' || verdict === 'sin verificar';
   const finalVerdict = backed ? verdict : 'sin verificar';
@@ -416,7 +419,9 @@ export async function verifyStepWithTools({ step, prev = null, mode = 'auto', ke
       ? `Lean no lo acepta${lean.error ? `: ${lean.error}` : ''}.`
       : exact?.ok
         ? `El motor exacto lo confirma (${exact.message}).`
-        : lean?.note || exact?.message || 'No pude verificarlo.';
+        : decidedReject
+          ? `${exact.message.charAt(0).toUpperCase()}${exact.message.slice(1)}.`
+          : lean?.note || exact?.message || 'No pude verificarlo.';
   emit('done', { verdict: finalVerdict });
-  return { verdict: finalVerdict, candidate: step, exact, lean, explanation, trace, attempts: 1 };
+  return { verdict: finalVerdict, candidate: step, exact, originalExact: exact, lean, explanation, trace, attempts: 1 };
 }

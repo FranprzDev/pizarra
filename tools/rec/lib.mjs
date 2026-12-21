@@ -41,7 +41,7 @@ export async function session(outDir, body) {
       if (!sel) { await page.evaluate((id) => window.__pizarraEditor.select(id), pt.id); await page.waitForTimeout(500); }
     },
     async boot() {
-      await page.goto('https://pizarra.franutn23.workers.dev/?rec=' + Date.now(), { waitUntil: 'domcontentloaded' });
+      await page.goto('https://pizarra.franutn23.workers.dev/?rec=' + Date.now() + '&dev=1', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => document.body.innerText.includes('kernel listo'), null, { timeout: 90000 });
       mark('kernel listo');
       await page.waitForTimeout(1200);
