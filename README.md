@@ -4,6 +4,8 @@
 
 Pizarra is a canvas for a first calculus course. The student writes a solution one step at a time, each step as a card on a tldraw board, and every step is checked as it is written. Two things decide whether a step holds: an exact-arithmetic engine that answers in about a millisecond, and the real Lean 4 kernel running in a Web Worker. A language model reads what the student typed and formalises it. It never decides whether a step is correct.
 
+![Pizarra: every step, checked](assets/pizarra-cover.png)
+
 Live app: https://pizarra.franutn23.workers.dev
 
 ## Why
@@ -45,9 +47,11 @@ The last rows are the honest part. Where a checker cannot reach, the interface m
 
 Lean core knows nothing about derivatives or limits. Instead of shipping Mathlib, the Lean file starts with a small prelude in the `Pz` namespace: dense integer coefficient lists with `trim`, `padd`, `pneg`, `psub`, `pmul`, `ppow`, `pderiv` and `peval`, each a plain structural recursion. The student's step becomes a theorem about those functions, and `decide` makes the kernel redo the arithmetic and compare. The same generated file is checked by real Lean in CI, so the browser and CI run the same theorems.
 
+![Architecture: one loop, two checkers](assets/pizarra-architecture.png)
+
 ## The kernel in the browser
 
-The runtime is a wasm32 build of Lean 4, without Mathlib, served from the app's own origin under `/lean/cauli-slim` and cached at the edge. Measured on a cold browser: 70 MB of wasm in 6-11 s, and the kernel is ready about a second after the assets are cached. It boots once in a Web Worker, loads a baked Init snapshot so the multi-minute `import Init` disappears, and then answers checks through `lean_wasm_compile`. Checks run one at a time, with a three-minute ceiling each. If the snapshot fails to load, the kernel still works: it falls back to importing Init the slow way.
+The runtime is a wasm32 build of Lean 4, without Mathlib, served from the app's own origin under `/lean/cauli-slim` and cached at the edge. Measured on a cold browser: 70 MB of wasm in 6 to 11 seconds, and the kernel is ready about a second after the assets are cached. It boots once in a Web Worker, loads a baked Init snapshot so the multi-minute `import Init` disappears, and then answers checks through `lean_wasm_compile`. Checks run one at a time, with a three-minute ceiling each. If the snapshot fails to load, the kernel still works: it falls back to importing Init the slow way.
 
 The page sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (see `public/_headers`), which the runtime needs for `SharedArrayBuffer`.
 

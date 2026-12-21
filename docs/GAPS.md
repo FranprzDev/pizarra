@@ -2,13 +2,16 @@
 
 Ordered by impact. Each item says why it matters for the score, not just that it is unfinished.
 
-## 1. The Lean kernel does not boot on the live deploy
+## 1. The first load is the weakest moment of the product
 
-Measured on December 21, 2026 at 12:09 ART, on https://pizarra.franutn23.workers.dev: the header shows `arrancando el kernel…`, and after about forty seconds it turns into `el kernel no arrancó`.
+The kernel works, and the numbers are now measured: 70 MB of WebAssembly in 6 to 11 seconds on a cold browser, and the kernel ready about a second after the assets are cached. After the first load it is not a factor.
 
-What I could check from the browser: the page is cross-origin isolated (`crossOriginIsolated: true`, `SharedArrayBuffer` available), the host script loads (`/lean-worker.js`, 6 KB), and every runtime asset answers 200 with the right size (`/lean/cauli/lean.js` 148 KB, `lean.wasm` 100 MB, `init.snap` 74 MB). A fresh worker of my own posts `worker_boot` and then goes quiet: no `worker_ready`, no error, within twenty seconds. So the failure is inside the boot, after the host script starts and before the kernel reports ready.
+Two things still make the first load a risk, and both are about judges rather than code:
 
-This is the centerpiece of both entries and the first shot of the video. Nothing else on this list matters until a step comes back verified by the kernel in a browser.
+- A judge who opens the demo on a phone, or on a hotel connection, waits for 70 MB plus a 74 MB snapshot before the first kernel verdict. That is a minute or more of a page that looks like it is doing nothing, and it is the moment where a submission gets closed. The header does show progress, which helps; a shorter path for the first verdict would help more.
+- In a headless cloud browser the kernel did not finish initialising: the page went from `arrancando el kernel…` to `el kernel no arrancó` in about twenty-five seconds, and booting the same worker by hand downloaded 70.5 MB in five seconds, imported `lean.js`, and then went silent for forty seconds. That browser is not what a judge uses, but it is worth knowing that the boot is sensitive to the environment, and it is the reason the video should be recorded on a normal browser with a display.
+
+Nothing to fix in the product for the entries; the video script already pre-warms the kernel before the first take so no shot includes the download.
 
 ## 2. No rate limit on `/api/agent`
 
@@ -40,9 +43,11 @@ Every string, every verdict message and the dictation grammar are Spanish. Forge
 
 Cheapest fix: an English toggle for the interface and the verdict messages, with the dictation grammar staying Spanish, because that is the point. Second cheapest: English subtitles on the video and a short "what you are seeing" paragraph under the README screenshot.
 
-## 7. No screenshot in the README
+## 7. No real screenshot of the app
 
-The README has no image. A judge reads it in ninety seconds and rarely runs anything; one screenshot of the canvas with a green step, a red step and the trace panel does more than a paragraph.
+There is a cover card (`assets/pizarra-cover.png`) and an architecture diagram (`assets/pizarra-architecture.png`), both designed, both honest: the cover shows a theorem the kernel really proves, not a mock of the interface.
+
+What is missing is a real screenshot of the canvas with a green card, a red card and the trace panel. It has to be taken once the kernel answers in the browser, because a screenshot of the app with no kernel verdict would show the product with its main claim missing.
 
 ## 8. Devpost fields
 

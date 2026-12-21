@@ -1,0 +1,68 @@
+# Video script
+
+One cut, 2:55, English voiceover, Spanish interface on screen. It serves both entries: ForgeHacks allows up to three minutes and Zyrelyx asks for a technical walkthrough, and this covers the architecture in the trace and theorem beats.
+
+Record it after the kernel boots in the browser you will record on. Pre-warm it before the first take: open the page, wait for `kernel listo`, then start recording, so no shot includes a download. If the first load is part of the story, say the number instead of showing the wait.
+
+Rules for the take: every shot is a real run, no mockups, no cuts that hide a failure, and the honest edge stays in.
+
+---
+
+## 0:00 – 0:15 The problem
+
+**On screen.** A general chatbot answering "what is the derivative of x³ − 3x² + 2x?" with `3x² − 6x + 3`. Cursor highlights the wrong constant. Cut to Pizarra: the same step typed, marked red, message `la derivada da 3*x^2-6*x+2, no 3*x^2-6*x+3`.
+
+**Voice.** "Ask a chatbot for a derivative and it answers in a second. Half the time it is right. In a calculus course, the other half is the problem: it sounds exactly the same. This is Pizarra. You write the step, and the step is checked."
+
+## 0:15 – 0:35 What it is
+
+**On screen.** The canvas, empty exercise. Type step one of the limit: `(x^2-4)/(x-2) = (x-2)(x+2)/(x-2)`. It lands as a card and turns green with `✓ identidad`. Type the second, green. Type the third with a wrong value, red, with the reason.
+
+**Voice.** "A canvas for Análisis Matemático I. Every step is a card, and every card is decided the moment you write it. Two things decide: an exact engine that runs in the browser, and the Lean 4 kernel. A language model reads what you typed and formalises it. It never decides whether you are right."
+
+## 0:35 – 1:05 The engine
+
+**On screen.** Fix the wrong value, the card turns green. Open the side panel and point at the trace: `formalizar`, `motor exacto`, `kernel de Lean`, verdict. Then edit an earlier card and show the verdicts update.
+
+**Voice.** "The first checker is exact arithmetic: rational numbers, no floating point, no sampling. Identities, derivatives, primitives, limits, linear equations. It answers in about a millisecond, with no network, and it also tells you where the equality holds: this one is valid for x different from 2."
+
+## 1:05 – 1:45 The kernel
+
+**On screen.** Switch to the linear equation exercise. Press "verificar todo". Cards turn green one by one, each showing `✓` from the kernel. Expand the theorem under the last card: `theorem paso_3 (x : Int) (h : 2 * x + (-4) = 0) : 1 * x + (-2) = 0 := by omega`. Hold on the theorem for three seconds.
+
+**Voice.** "The second checker is the real Lean 4 kernel, compiled to WebAssembly and running in a worker in the page. Every step becomes a theorem. For equations, Lean proves that the previous line implies this one, with omega. For identities, derivatives and primitives, the kernel recomputes the arithmetic itself and compares. This is the theorem it proved for the last step. The model did not write it and could not have faked it."
+
+## 1:45 – 2:05 The honest edge
+
+**On screen.** Go back to the canvas. Add a step with a derivative of a quotient, or `sin(x)` in the step. The card comes back marked as outside Lean's reach, with the engine's verdict standing and the reason in the panel.
+
+**Voice.** "Lean core does not know analysis, and Pizarra does not pretend otherwise. When a step is outside what the kernel can state, the card says so, and the engine's answer stands on its own. The line between the two is drawn on screen, not hidden."
+
+## 2:05 – 2:20 Dictation
+
+**On screen.** Press "dictar", say in Spanish: "la derivada de equis al cubo menos tres equis al cuadrado es tres equis al cuadrado menos seis equis". The text lands in the composer, add it, the card is checked.
+
+**Voice.** "Students type Spanish, not Lean. Dictation maps speech to notation with a fixed grammar, no model in that path, so a dictated step can never become something the student did not say."
+
+## 2:20 – 2:40 The fallback
+
+**On screen.** Block the model call in the browser (DevTools, offline for `/api/agent`), then verify a step. The trace shows `sin modelo`, and the card still gets its verdict from the engine and the kernel.
+
+**Voice.** "And when the model is unavailable, nothing about the verdict changes. The checks keep running, the explanations stop, and the trace says why. Verification does not depend on the model being alive."
+
+## 2:40 – 2:55 Close
+
+**On screen.** Full canvas with the exercise complete. Cut to a title card: `Pizarra`, the live URL, the repo URL.
+
+**Voice.** "Pizarra: two independent checkers, one language model, and a rule that holds the whole thing together. The model can explain a step. It cannot tell you it is correct. Live at pizarra.franutn23.workers.dev."
+
+---
+
+## Recording notes
+
+- Record at 1080p, 30 or 60 fps, browser window without bookmarks bar, zoom at 100 percent so the code and the messages are legible.
+- Do the two "wrong" edits on purpose and keep the reaction time short; dead air reads as doubt.
+- Subtitles in English, generated then corrected by hand. The interface strings stay in Spanish, so the subtitles carry the meaning for a judge who does not read it.
+- Music: none, or something at minus 25 dB. The clicks are part of the proof.
+- If the kernel takes more than a few seconds to answer on camera, cut the wait and put the measured number on screen instead. Never show a sped-up clip without labelling it.
+- Keep the raw file. If a judge asks for an unedited run, the recording of the full session is the answer.
