@@ -9,6 +9,7 @@ export const STATUS_LABEL = {
   unsupported: 'fuera del alcance',
   given: 'enunciado',
   unreadable: 'no pude leer tu paso',
+  discontinuo: 'no se sigue del paso anterior',
 };
 
 export class StepShapeUtil extends BaseBoxShapeUtil {
@@ -71,6 +72,7 @@ function colorFor(status) {
     case 'unsupported': return '#6b7280';
     case 'given': return '#6b7280';
     case 'unreadable': return '#b45309';
+    case 'discontinuo': return '#b45309';
     default: return '#6b7280';
   }
 }
@@ -84,6 +86,7 @@ function borderFor(status) {
     case 'unsupported': return '#9ca3af';
     case 'given': return '#d1d5db';
     case 'unreadable': return '#f59e0b';
+    case 'discontinuo': return '#f59e0b';
     default: return '#d1d5db';
   }
 }

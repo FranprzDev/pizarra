@@ -105,7 +105,8 @@ export function App() {
       // The first step of an exercise is the statement itself: nothing to prove,
       // and "fuera del alcance" would read as a failure.
       const isGiven = /primer paso: es el enunciado/.test(result.lean?.note || '');
-      const status = isGiven ? 'given' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : result.verdict === 'ilegible' ? 'unreadable' : 'unsupported';
+      const jumps = result.exact?.kind === 'discontinuo';
+      const status = isGiven ? 'given' : jumps ? 'discontinuo' : result.verdict === 'verificado' ? 'ok' : result.verdict === 'rechazado' ? 'fail' : result.verdict === 'exacto' ? 'exact' : result.verdict === 'ilegible' ? 'unreadable' : 'unsupported';
       patch(id, {
         status,
         kind: result.exact.kind,

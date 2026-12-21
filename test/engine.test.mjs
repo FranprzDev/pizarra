@@ -58,3 +58,18 @@ test('equation steps keep the same solution', () => {
   assert.equal(wrong.ok, false);
   assert.match(wrong.message, /no es equivalente/);
 });
+
+test('a true step that does not follow from the previous one is not green', () => {
+  const jumps = checkExact('x^2-1 = (x-1)(x+1)', '(x-2)(x+2)/(x-2) = x+2');
+  assert.equal(jumps.ok, false);
+  assert.equal(jumps.kind, 'discontinuo');
+  assert.match(jumps.message, /no se sigue del paso anterior/);
+  // The step that does follow keeps passing.
+  assert.equal(checkExact('(x-2)(x+2)/(x-2) = x+2', '(x^2-4)/(x-2) = (x-2)(x+2)/(x-2)').ok, true);
+});
+
+test('an equation rewritten by a constant factor is the same equation', () => {
+  const same = checkExact('(x-2)(x+2) = 0', 'x^2-4 = 0');
+  assert.equal(same.ok, true);
+  assert.equal(same.kind, 'equation');
+});

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
-await page.goto('https://pizarra.franutn23.workers.dev/?draw=' + Date.now(), { waitUntil: 'domcontentloaded' });
+await page.goto('https://pizarra.franutn23.workers.dev/?draw=' + Date.now() + '&dev=1', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__pizarraEditor && document.body.innerText.includes('kernel listo'), null, { timeout: 90000 });
 await page.waitForTimeout(1500);
 await page.keyboard.press('d');

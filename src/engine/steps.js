@@ -105,7 +105,12 @@ export function checkExact(stepSrc, prevSrc = null) {
       const [a2, b2] = linCur;
       const prevIsIdentity = rIsZero(a1) && rIsZero(b1);
       if (!prevIsIdentity && rIsZero(a2) && rIsZero(b2)) return bad('equation', 'este paso quedó 0 = 0: se perdió la ecuación');
-      if (prevIsIdentity) { /* fall through to the identity check */ }
+      if (prevIsIdentity) {
+        // A chain of identities has to be a chain: the previous step has to end
+        // where this one starts. A true identity that does not follow is the
+        // mistake a first-year student actually makes.
+        if (!rfEqual(Q, L)) return bad('discontinuo', 'es verdadero, pero no se sigue del paso anterior: el lado derecho del anterior no es el izquierdo de este');
+      }
       else {
         if (rIsZero(a1)) return bad('equation', 'el paso anterior no tiene solución');
         if (rIsZero(a2)) return bad('equation', 'este paso no tiene solución y el anterior sí');
@@ -115,6 +120,13 @@ export function checkExact(stepSrc, prevSrc = null) {
         return ok('equation', `misma solución: x = ${rStr(s2)}`, { solution: s2 });
       }
     }
+    // Not linear: two equations that differ by a constant factor are the same
+    // equation rewritten, and must not come back red.
+    const prevDiff = P && Q ? pSub(pMul(P.num, Q.den), pMul(Q.num, P.den)) : null;
+    const curDiff = pSub(pMul(L.num, R.den), pMul(R.num, L.den));
+    if (prevDiff && !pIsZero(prevDiff) && !pIsZero(curDiff) && proportional(prevDiff, curDiff)) {
+      return ok('equation', 'es la misma ecuación, escrita de otra forma');
+    }
   }
 
   if (rfEqual(L, R)) {
@@ -123,6 +135,21 @@ export function checkExact(stepSrc, prevSrc = null) {
   }
   const diff = pSub(pMul(L.num, R.den), pMul(R.num, L.den));
   return bad(prevSrc ? 'equation' : 'identity', `la diferencia da ${pToString(diff)}, no 0`);
+}
+
+/** True when one polynomial is a constant multiple of the other. */
+function proportional(a, b) {
+  const n = Math.max(a.length, b.length);
+  let factor = null;
+  for (let i = 0; i < n; i++) {
+    const x = a[i] || rat(0n);
+    const y = b[i] || rat(0n);
+    if (rIsZero(y)) { if (!rIsZero(x)) return false; continue; }
+    const k = rDiv(x, y);
+    if (factor === null) factor = k;
+    else if (!rEq(factor, k)) return false;
+  }
+  return factor !== null;
 }
 
 function domainConditions(rf) {
