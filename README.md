@@ -47,7 +47,7 @@ Lean core knows nothing about derivatives or limits. Instead of shipping Mathlib
 
 ## The kernel in the browser
 
-The runtime is a wasm32 build of Lean 4, without Mathlib, served from the app's own origin under `/lean/cauli` and cached at the edge. It boots once in a Web Worker, loads a baked Init snapshot so the multi-minute `import Init` disappears, and then answers checks through `lean_wasm_compile`. Checks run one at a time, with a three-minute ceiling each. If the snapshot fails to load, the kernel still works: it falls back to importing Init the slow way.
+The runtime is a wasm32 build of Lean 4, without Mathlib, served from the app's own origin under `/lean/cauli-slim` and cached at the edge. Measured on a cold browser: 70 MB of wasm in 6-11 s, and the kernel is ready about a second after the assets are cached. It boots once in a Web Worker, loads a baked Init snapshot so the multi-minute `import Init` disappears, and then answers checks through `lean_wasm_compile`. Checks run one at a time, with a three-minute ceiling each. If the snapshot fails to load, the kernel still works: it falls back to importing Init the slow way.
 
 The page sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (see `public/_headers`), which the runtime needs for `SharedArrayBuffer`.
 
@@ -132,7 +132,7 @@ scripts/           engine smoke test, Lean fixture runner for CI
 - The course scope is Análisis Matemático I. Series, multivariable and proofs are out of scope.
 - Quotient-rule derivatives, non-linear equation steps, and functions such as `sin`, `ln` and `exp` are outside both checkers, and the interface says so.
 - Lean evaluates limits at integer points only.
-- The kernel is heavy on a cold browser: a 100 MB WebAssembly module plus a 74 MB snapshot, cached at the edge and by the browser. On a phone the engine is the whole product.
+- The kernel is heavy on a cold browser: a 70 MB WebAssembly module plus a 74 MB snapshot, cached at the edge and by the browser. The first load is the slow one; after that the kernel is ready in about a second. On a phone the engine is the whole product.
 - The interface and the dictation grammar are Spanish only.
 - Workers AI has a daily free quota and the route is not rate limited yet. When the quota runs out, the loop keeps checking and the explanations stop.
 - No accounts, no database, no history. A reload starts a new exercise.
