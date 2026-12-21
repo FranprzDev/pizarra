@@ -23,6 +23,9 @@ export function App() {
   const [editor, setEditor] = useState(null);
   const kernelRef = useRef(null);
   const runningRef = useRef(false);
+  const stepsRef = useRef([]);
+  const lastSelectedRef = useRef(null);
+  stepsRef.current = steps;
 
   const shapeUtils = useMemo(() => [StepShapeUtil], []);
 
@@ -64,10 +67,11 @@ export function App() {
   const patch = (id, fields) => setSteps((all) => all.map((s) => (s.id === id ? { ...s, ...fields } : s)));
 
   const verify = useCallback(async (id) => {
-    const index = steps.findIndex((s) => s.id === id);
+    const all = stepsRef.current;
+    const index = all.findIndex((s) => s.id === id);
     if (index < 0) return;
-    const step = steps[index];
-    const prev = index > 0 ? steps[index - 1].text : null;
+    const step = all[index];
+    const prev = index > 0 ? all[index - 1].text : null;
     setSelected(id);
     patch(id, { status: 'running', detail: '', kind: '' });
     setEvents([]);
@@ -92,7 +96,7 @@ export function App() {
     } catch (err) {
       patch(id, { status: 'unsupported', detail: `error: ${err.message}` });
     }
-  }, [steps, exercise.mode]);
+  }, [exercise.mode]);
 
   const verifyAll = useCallback(async () => {
     if (runningRef.current) return;
@@ -107,6 +111,13 @@ export function App() {
   const addStep = () => {
     const text = draft.trim();
     if (!text) return;
+    // A selected card is being rewritten: same id, verdict reset, checked again.
+    if (selected && stepsRef.current.some((s) => s.id === selected)) {
+      const id = selected;
+      setSteps((all) => all.map((s) => (s.id === id ? { ...s, text, status: 'idle', detail: '', kind: '', domain: '', lean: null, candidate: null } : s)));
+      setTimeout(() => verify(id), 60);
+      return;
+    }
     const id = `step-${Date.now()}`;
     setSteps((all) => [...all, { id, text, status: 'idle', detail: '', kind: '', domain: '' }]);
     setDraft('');
@@ -152,6 +163,20 @@ export function App() {
               if (typeof window !== 'undefined') window.__pizarraEditor = instance;
               setEditor(instance);
               instance.setCamera({ x: 0, y: 0, z: 0.9 });
+              // Selecting a card puts its step in the composer, so a card can be
+              // rewritten and checked again without deleting it. Polled instead
+              // of listening to the store: the selection lives in tldraw's
+              // session scope and a listener there fires on every pointer move.
+              const timer = setInterval(() => {
+                const ids = instance.getSelectedShapeIds();
+                const id = ids.length === 1 ? String(ids[0]).replace(/^shape:/, '') : null;
+                if (id === lastSelectedRef.current) return;
+                lastSelectedRef.current = id;
+                setSelected(id);
+                const step = id ? stepsRef.current.find((s) => s.id === id) : null;
+                if (step) setDraft(step.text);
+              }, 250);
+              return () => clearInterval(timer);
             }}
           />
           <div className="composer">
@@ -162,7 +187,7 @@ export function App() {
               placeholder="Escribí el paso: lim x->2 (x^2-4)/(x-2) = 4"
               aria-label="nuevo paso"
             />
-            <button onClick={addStep}>agregar paso</button>
+            <button onClick={addStep}>{selected ? 'actualizar paso' : 'agregar paso'}</button>
           </div>
         </div>
 
