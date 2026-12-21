@@ -155,6 +155,97 @@ export function App() {
     setMic(ok ? 'on' : 'off');
   };
 
+  // --- draw a step and have it read -----------------------------------------
+  // The pen is the main path: the strokes are rasterised off the board and sent
+  // to the vision model, which only transcribes. What it read is shown for the
+  // student to accept or fix; the checkers run afterwards, as always.
+  const [reading, setReading] = useState(null); // { paso, confianza } | { error }
+  const busyRef = useRef(false);
+
+  // tldraw's own SVG export returns null for these shapes, so the strokes are
+  // drawn straight onto a white canvas from their segments.
+  const rasterize = useCallback((shapes) => {
+    const points = [];
+    for (const shape of shapes) {
+      for (const seg of shape.props.segments || []) {
+        for (const p of seg.points || []) points.push({ x: shape.x + p.x, y: shape.y + p.y });
+      }
+    }
+    if (!points.length) return null;
+    const minX = Math.min(...points.map((p) => p.x));
+    const maxX = Math.max(...points.map((p) => p.x));
+    const minY = Math.min(...points.map((p) => p.y));
+    const maxY = Math.max(...points.map((p) => p.y));
+    const pad = 24;
+    const width = Math.max(60, maxX - minX);
+    const height = Math.max(60, maxY - minY);
+    const scale = Math.min(3, 1200 / width);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil((width + pad * 2) * scale);
+    canvas.height = Math.ceil((height + pad * 2) * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = Math.max(3, 5 * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const shape of shapes) {
+      for (const seg of shape.props.segments || []) {
+        const pts = seg.points || [];
+        if (!pts.length) continue;
+        ctx.beginPath();
+        ctx.moveTo((shape.x + pts[0].x - minX + pad) * scale, (shape.y + pts[0].y - minY + pad) * scale);
+        for (const p of pts.slice(1)) ctx.lineTo((shape.x + p.x - minX + pad) * scale, (shape.y + p.y - minY + pad) * scale);
+        ctx.stroke();
+      }
+    }
+    return canvas.toDataURL('image/png');
+  }, []);
+
+  useEffect(() => {
+    if (!editor) return undefined;
+    const timer = setInterval(async () => {
+      if (busyRef.current) return;
+      if (editor.inputs?.isPointing) return;
+      const strokes = editor.getCurrentPageShapes().filter((s) => s.type === 'draw');
+      if (!strokes.length) return;
+      busyRef.current = true;
+      try {
+        const image = rasterize(strokes);
+        if (!image) return;
+        setReading({ pending: true });
+        const res = await fetch('/api/recognize', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ image }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (!data.paso) {
+          setReading({ error: 'no pude leer el trazo' });
+        } else {
+          setReading({ paso: data.paso, confianza: data.confianza });
+        }
+        for (const shape of strokes) editor.deleteShape(shape.id);
+      } catch (err) {
+        setReading({ error: `no pude leer el trazo: ${err.message}` });
+      } finally {
+        busyRef.current = false;
+      }
+    }, 700);
+    return () => clearInterval(timer);
+  }, [editor, rasterize]);
+
+  const acceptReading = () => {
+    if (!reading?.paso) return;
+    const text = reading.paso;
+    setReading(null);
+    const id = `step-${Date.now()}`;
+    setSteps((all) => [...all, { id, text, status: 'idle', detail: '', kind: '', domain: '' }]);
+    setTimeout(() => verify(id), 50);
+  };
+
   const selectedStep = steps.find((s) => s.id === selected) || null;
   const lastVerdict = [...events].reverse().find((e) => e.type === 'verdict')?.verdict || null;
   const guardedKernel = lastVerdict === 'rechazado' && events.some((e) => e.tool === 'guardia');
@@ -203,6 +294,27 @@ export function App() {
               return () => clearInterval(timer);
             }}
           />
+          {reading && (
+            <div className="reading" style={{ position: 'absolute', left: 120, bottom: 84, right: 24, background: '#fff', border: '1px solid #d9dee6', borderRadius: 12, boxShadow: '0 6px 20px rgba(16,24,40,.12)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
+              {reading.pending ? (
+                <span style={{ color: '#6b7280' }}>leyendo el trazo…</span>
+              ) : reading.error ? (
+                <>
+                  <span style={{ color: '#b91c1c' }}>{reading.error}</span>
+                  <button onClick={() => setReading(null)}>descartar</button>
+                </>
+              ) : (
+                <>
+                  <span style={{ color: '#6b7280' }}>entendí</span>
+                  <code style={{ fontSize: 15 }}>{reading.paso}</code>
+                  <span style={{ color: reading.confianza === 'alta' ? '#047857' : '#b45309' }}>{reading.confianza}</span>
+                  <span style={{ flex: 1 }} />
+                  <button className="primary" onClick={acceptReading}>verificar este paso</button>
+                  <button onClick={() => { setDraft(reading.paso); setReading(null); }}>corregir</button>
+                </>
+              )}
+            </div>
+          )}
           <div className="composer">
             <input
               value={draft}

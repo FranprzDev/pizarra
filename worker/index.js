@@ -9,6 +9,12 @@ const MODELS = {
 };
 const MODEL = MODELS.default;
 
+// Workers AI vision models, in the order they are tried. Free tier only.
+const VISION_MODELS = [
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/google/gemma-3-12b-it',
+];
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -51,6 +57,69 @@ export default {
           'access-control-allow-origin': '*',
         },
       });
+    }
+
+    // Handwriting to notation: the student draws the step, the page rasterises
+    // the strokes and sends the PNG here. The model reads it; it never decides
+    // whether the step is right, that stays with the exact engine and the kernel.
+    if (url.pathname === '/api/recognize') {
+      if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: 'invalid json' }, 400);
+      }
+      const dataUrl = typeof body?.image === 'string' ? body.image : '';
+      const match = /^data:image\/png;base64,(.+)$/.exec(dataUrl);
+      if (!match) return json({ error: 'image required as a png data url' }, 400);
+      let bytes;
+      try {
+        bytes = Uint8Array.from(atob(match[1]), (c) => c.charCodeAt(0));
+      } catch {
+        return json({ error: 'image is not valid base64' }, 400);
+      }
+      if (bytes.length > 4 * 1024 * 1024) return json({ error: 'image too large' }, 413);
+      const image = Array.from(bytes);
+      // The image travels inside the message, as a content part: these models
+      // ignore a top-level image field and answer that they got no picture.
+      const instruction = 'You transcribe one handwritten line of mathematics. Transcribe exactly what is written, character by character, and change nothing else. Notation: ^ for powers, / for fractions, a space on both sides of = and of ->, * only between a number and a letter. Do not solve it, do not simplify it, do not add steps. If a part is unreadable, write ? for that part and set confianza to baja. Answer with one JSON object and nothing else: {"paso": "<what is written>", "confianza": "alta"|"media"|"baja"}.';
+      const messages = [
+        { role: 'user', content: [{ type: 'image_url', image_url: { url: dataUrl } }, { type: 'text', text: instruction }] },
+      ];
+      let lastError = null;
+      const failures = [];
+      // A caller may name a model to try first; it still falls back to the list.
+      const requested = typeof body?.model === 'string' && body.model.startsWith('@cf/') ? body.model : null;
+      const candidates = requested ? [requested, ...VISION_MODELS] : VISION_MODELS;
+      for (const model of candidates) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const result = await env.AI.run(model, { image, messages, max_tokens: 200, temperature: 0 });
+            const raw = typeof result === 'string' ? result : result?.response ?? '';
+            const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+            // The model sometimes wraps the object in prose; take the first one.
+            let parsed = null;
+            const brace = text.indexOf('{');
+            if (brace >= 0) {
+              for (let end = text.lastIndexOf('}'); end > brace; end = text.lastIndexOf('}', end - 1)) {
+                try {
+                  parsed = JSON.parse(text.slice(brace, end + 1));
+                  break;
+                } catch { /* try a shorter slice */ }
+              }
+            }
+            const paso = typeof parsed?.paso === 'string' ? parsed.paso.trim() : '';
+            const confianza = ['alta', 'media', 'baja'].includes(parsed?.confianza) ? parsed.confianza : 'baja';
+            return json({ paso, confianza, model, attempt: attempt + 1, raw: text.slice(0, 400) });
+          } catch (err) {
+            lastError = err;
+            failures.push(model + ': ' + (err?.message || String(err)));
+            await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+          }
+        }
+      }
+      return json({ error: `vision model unavailable: ${lastError?.message || 'unknown'}`, failures }, 503);
     }
 
     if (url.pathname === '/api/health') {
