@@ -1,0 +1,15 @@
+{
+  "name": "pizarra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A canvas where a student solves calculus step by step, an LLM agent proposes the formalisation, and the Lean 4 kernel decides whether each step holds.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:lean": "node scripts/lean-check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
