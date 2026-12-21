@@ -4,11 +4,22 @@
 // multi-minute Init import disappears, and answers checks through
 // `lean_wasm_compile`. The page side lives in src/lean/client.js.
 
+// A worker created from a blob keeps the blob URL as its location, so the
+// query string of the script it imports is not visible here. The page passes
+// its settings through `self.__pizarraCfg`; the query string still works when
+// the worker is loaded directly.
 const params = new URLSearchParams(location.search);
-const assetBase = (params.get('assetBase') || '/lean/cauli').replace(/\/$/, '');
+const cfg = self.__pizarraCfg || {};
+const assetBase = (cfg.assetBase || params.get('assetBase') || '/lean/cauli').replace(/\/$/, '');
 const origin = (self.location.origin && self.location.origin !== 'null') ? self.location.origin : new URL(self.location.href).origin;
 const base = assetBase.startsWith('/') ? origin + assetBase + '/' : new URL(assetBase + '/', self.location.href).href;
 const assetQ = params.get('v') ? '?v=' + encodeURIComponent(params.get('v')) : '';
+// Diagnostics and knobs for the boot: probe=1 logs every step of the runtime
+// start-up, pool=N overrides Emscripten's pthread pool size, main=<url> gives
+// Emscripten a real script URL for its pthread workers instead of the blob.
+const PROBE = (cfg.probe || params.get('probe')) === '1';
+const POOL = cfg.pool !== undefined ? cfg.pool : params.get('pool');
+const MAIN = cfg.main || params.get('main');
 
 let moduleReady = false;
 let compileBusy = false;
@@ -147,24 +158,97 @@ async function fetchWasm(url) {
   return buffer.buffer;
 }
 
+// Start with the largest shared memory this device will grant. The runtime's
+// memory is shared (the build is threaded), and Emscripten's own default has
+// been the difference between a 7 s boot and a hang.
+function pickWasmMemory() {
+  const PAGE = 65536;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const candidates = isIOS ? [1024, 768, 512] : [2048, 1536, 1024, 768];
+  for (const mb of candidates) {
+    try {
+      const memory = new WebAssembly.Memory({ initial: (mb * 1024 * 1024) / PAGE, maximum: isIOS ? 32768 : 65536, shared: true });
+      return { memory, bytes: mb * 1024 * 1024 };
+    } catch (e) { /* try smaller */ }
+  }
+  return null;
+}
+
 let starting = false;
+
+function probeWasmb() {
+  const wrap = (obj, name) => {
+    const orig = obj[name];
+    if (typeof orig !== 'function') return;
+    obj[name] = function (...args) {
+      const t0 = performance.now();
+      post('debug', { data: name + ' called' });
+      let out;
+      try {
+        out = orig.apply(obj, args);
+      } catch (e) {
+        post('debug', { data: name + ' threw ' + ((e && e.message) || e) });
+        throw e;
+      }
+      if (out && typeof out.then === 'function') {
+        return out.then((r) => {
+          post('debug', { data: name + ' done in ' + Math.round(performance.now() - t0) + 'ms' });
+          return r;
+        }, (e) => {
+          post('debug', { data: name + ' rejected: ' + ((e && e.message) || e) });
+          throw e;
+        });
+      }
+      post('debug', { data: name + ' done in ' + Math.round(performance.now() - t0) + 'ms' });
+      return out;
+    };
+  };
+  const OrigWorker = self.Worker;
+  self.Worker = function (url, opts) {
+    post('debug', { data: 'spawn Worker ' + String(url).slice(0, 80) });
+    const w = new OrigWorker(url, opts);
+    w.addEventListener('error', (e) => post('debug', { data: 'subworker error ' + (e.message || '') }));
+    return w;
+  };
+  self.Worker.prototype = OrigWorker.prototype;
+  self.addEventListener('unhandledrejection', (e) => {
+    post('debug', { data: 'unhandledrejection ' + ((e.reason && e.reason.message) || String(e.reason)) });
+  });
+  wrap(WebAssembly, 'compile');
+  wrap(WebAssembly, 'instantiate');
+  wrap(WebAssembly, 'instantiateStreaming');
+  // If the ticks stop, the worker thread is blocked synchronously (an Atomics
+  // wait on the pthread pool does exactly that).
+  let ticks = 0;
+  setInterval(() => { ticks++; post('debug', { data: 'tick ' + ticks }); }, 2000);
+}
 
 async function start() {
   if (starting) return;
   starting = true;
+  if (PROBE) probeWasmb();
   post('debug', { data: 'start base=' + base });
+  const memPick = pickWasmMemory();
   self.Module = {
+    ...(memPick ? { wasmMemory: memPick.memory, INITIAL_MEMORY: memPick.bytes } : {}),
     locateFile: (path) => base + path + assetQ,
+    // Emscripten spawns its pthread workers from the script it was loaded from;
+    // inside a blob worker that URL is the blob, so it is told where the real
+    // script lives.
+    mainScriptUrlOrBlob: base + 'lean.js' + assetQ,
     print: (text) => { if (captured) { captured.push(text); return; } post('stdout', { data: text }); },
     printErr: (text) => { if (captured) { captured.push(text); return; } post('stderr', { data: text }); },
     setStatus: (text) => { if (text) post('progress', { data: text }); },
     noInitialRun: true,
+    preRun: [function () {
+      const FS = self.Module.FS;
+      self.Module.ENV['LEAN_PATH'] = '/lib/lean';
+      for (const dir of ['/lib', '/lib/lean', '/workspace', '/bin']) { try { FS.mkdir(dir); } catch (e) { /* exists */ } }
+      try { FS.chdir('/workspace'); } catch (e) { /* ignore */ }
+    }],
     onRuntimeInitialized: () => {
       try {
-        const FS = self.Module.FS;
-        self.Module.ENV['LEAN_PATH'] = '/lib/lean';
-        for (const dir of ['/lib', '/lib/lean', '/workspace']) { try { FS.mkdir(dir); } catch (e) { /* exists */ } }
-        try { FS.chdir('/workspace'); } catch (e) { /* ignore */ }
         self.Module._lean_initialize_runtime_module();
         self.Module._lean_initialize();
         self.Module._lean_io_mark_end_initialization();
@@ -185,6 +269,21 @@ async function start() {
     },
     onAbort: (what) => { moduleReady = false; post('error', { data: 'Aborted: ' + (what || 'unknown') }); },
   };
+  if (POOL !== null) self.Module.pthreadPoolSize = Number(POOL);
+  if (MAIN) self.Module.mainScriptUrlOrBlob = MAIN.startsWith('/') ? origin + MAIN : MAIN;
+  if (PROBE) post('debug', { data: 'cfg pool=' + POOL + ' main=' + MAIN + ' sab=' + (typeof SharedArrayBuffer) + ' isolated=' + self.crossOriginIsolated });
+  // The pthread workers Emscripten spawns load the runtime script themselves.
+  // Pointing them at the proxied asset URL failed to load; a blob URL of the
+  // same bytes does load, so the module is handed one.
+  try {
+    const jsText = await (await fetch(base + 'lean.js' + assetQ)).text();
+    if (jsText.length > 1000) {
+      self.Module.mainScriptUrlOrBlob = URL.createObjectURL(new Blob([jsText], { type: 'text/javascript' }));
+      post('debug', { data: 'pthread script blob ready (' + jsText.length + ' bytes)' });
+    }
+  } catch (e) {
+    post('debug', { data: 'pthread script blob failed: ' + ((e && e.message) || e) });
+  }
   try {
     post('debug', { data: 'downloading ' + base + 'lean.wasm' + assetQ });
     self.Module.wasmBinary = await fetchWasm(base + 'lean.wasm' + assetQ);

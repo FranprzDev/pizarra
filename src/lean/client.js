@@ -30,8 +30,11 @@ export class LeanKernel {
       // finishes Emscripten's init here, while the same code as a blob does.
       // `wv` busts the cache of the worker script itself; it must not leak into
       // the asset URLs, or the 100 MB wasm would be re-downloaded every load.
-      const workerUrl = `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}&wv=${Date.now().toString(36)}`;
-      const worker = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(new URL(workerUrl, location.href).href)});`], { type: 'text/javascript' })));
+      // The worker is created from a blob, so its own `location.search` is the
+      // blob URL and not the script's; the settings travel in `__pizarraCfg`.
+      const workerUrl = `/lean-worker.js?wv=${Date.now().toString(36)}`;
+      const boot = `self.__pizarraCfg=${JSON.stringify({ assetBase: this.assets })};importScripts(${JSON.stringify(new URL(workerUrl, location.href).href)});`;
+      const worker = new Worker(URL.createObjectURL(new Blob([boot], { type: 'text/javascript' })));
       this.worker = worker;
       let snapshotTried = false;
 
