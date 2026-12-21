@@ -6,7 +6,7 @@
 //
 // The worker protocol lives in public/lean-worker.js; this file is the page side.
 
-export const LEAN_ASSETS = '/lean/cauli';
+export const LEAN_ASSETS = '/lean/cauli-slim';
 
 const ERROR_LINE = /^(?:.*?):(\d+):(\d+): (error|warning): ([\s\S]*)$/;
 

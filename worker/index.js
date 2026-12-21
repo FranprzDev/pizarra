@@ -31,6 +31,12 @@ export default {
         'cauli/lean.js': 'text/javascript',
         'cauli/lean.wasm': 'application/wasm',
         'cauli/init.snap': 'application/octet-stream',
+        // Single-threaded runtime: no pthread pool, so it boots without the
+        // COOP/COEP dance and the wasm is 67 MiB instead of 96 MiB.
+        'cauli-slim/lean.js': 'text/javascript',
+        'cauli-slim/lean.wasm': 'application/wasm',
+        'cauli-slim/init.snap': 'application/octet-stream',
+        'cauli-slim/snapshots/init.snap': 'application/octet-stream',
       };
       if (!allowed[file]) return new Response('not found', { status: 404 });
       const upstream = await fetch(`https://huggingface.co/datasets/FranMC23/pizarra-lean-assets/resolve/main/${file}`, {
