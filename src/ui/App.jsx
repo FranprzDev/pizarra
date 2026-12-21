@@ -176,6 +176,8 @@ export function App() {
   // student to accept or fix; the checkers run afterwards, as always.
   const [reading, setReading] = useState(null); // { paso, confianza, at } | { error }
   const readIdsRef = useRef('');
+  const lastInkRef = useRef('');
+  const lastInkAtRef = useRef(0);
   const [typing, setTyping] = useState(false); // the keyboard is the accessible fallback
   const busyRef = useRef(false);
 
@@ -245,8 +247,17 @@ export function App() {
       bands.sort((a, b) => a.top - b.top);
       const strokes = bands[0]?.shapes || [];
       if (!strokes.length) return;
+      if (strokes.some((shape) => shape.props?.isComplete === false)) return; // still drawing
       const signature = strokes.map((s) => s.id).join(',');
       if (signature === readIdsRef.current) return; // already read, waiting for the student
+      // Wait until the student has stopped drawing: reading half a line gives
+      // half a line back.
+      if (signature !== lastInkRef.current) {
+        lastInkRef.current = signature;
+        lastInkAtRef.current = Date.now();
+        return;
+      }
+      if (Date.now() - lastInkAtRef.current < 1200) return;
       busyRef.current = true;
       try {
         const image = rasterize(strokes);

@@ -1,0 +1,26 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch();
+const page = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+await page.goto('https://pizarra.franutn23.workers.dev/?dev=1&u=' + Date.now(), { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__pizarraEditor && document.body.innerText.includes('kernel listo'), null, { timeout: 90000 });
+await page.waitForTimeout(1200);
+await page.keyboard.press('d');
+async function stroke(pts) { await page.mouse.move(pts[0][0], pts[0][1]); await page.mouse.down(); for (const [x, y] of pts.slice(1)) await page.mouse.move(x, y, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150); }
+await stroke([[620, 660], [660, 690]]);
+await stroke([[700, 675], [740, 675]]);
+await stroke([[770, 660], [790, 655], [800, 670], [790, 690], [765, 695], [800, 695]]);
+await page.waitForFunction(() => document.querySelector('.reading') && !document.body.innerText.includes('leyendo el trazo'), null, { timeout: 60000 });
+const bar = await page.evaluate(() => document.querySelector('.reading').innerText.replace(/\n/g, ' '));
+await page.locator('.reading button', { hasText: 'verificar este paso' }).click();
+await page.waitForTimeout(3000);
+const before = await page.evaluate(() => ({ ink: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'draw').length, cards: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'step').length }));
+await page.mouse.click(900, 300);
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(800);
+const after1 = await page.evaluate(() => ({ ink: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'draw').length, cards: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'step').length }));
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(800);
+const after2 = await page.evaluate(() => ({ ink: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'draw').length, cards: window.__pizarraEditor.getCurrentPageShapes().filter((s) => s.type === 'step').length }));
+console.log('bar:', bar);
+console.log('after accept:', JSON.stringify(before), 'undo1:', JSON.stringify(after1), 'undo2:', JSON.stringify(after2));
+await b.close();
