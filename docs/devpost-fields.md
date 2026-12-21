@@ -66,16 +66,24 @@ Formal verification and a good product are compatible if you choose the slice ca
 
 A teacher view that shows which step broke for a whole class, and coverage for the families the checkers cannot reach yet: quotient-rule derivatives and non-integer limit points.
 
-### What was built during the event
+### Prior work, and what was built during the event
 
-The project builds on a prototype from December 18, written before the kickoff in a separate repository that is untouched and is not part of this entry: a list of text cards with an exact checker and a Lean button that downloaded 330 MB and proved only linear steps. Everything in the submitted repository was written inside the event window: its history starts on December 21 at 11:17 ART, every commit is public and dated, and nothing in it predates the kickoff, so the split can be checked without taking our word for it. What was added during the event, and what this entry is:
+The rules ask that a project built on earlier work say clearly what was added during the event. Both lists below are checkable against the public commit history.
 
-- the tldraw canvas, one card per step, with the verdict and the domain on each card;
-- the step compiler to Lean theorems, with the prelude and the codegen in the repo, covering derivatives, primitives and limits as well as identities and equations;
-- the agent loop with tools, kernel-error repair and the anti-laundering guard;
-- Spanish dictation mapped deterministically to notation;
-- the Worker that serves the app, proxies the model on Workers AI, and serves the Lean runtime from its own origin;
-- thirteen engine and codegen tests plus a CI job that installs Lean and asserts the kernel accepts true steps and rejects a false one.
+**What existed before the kickoff (19 December 2026, 14:00 ART).** A prototype built on 18 December and deployed at pizarra.franutn23.workers.dev: a single page, not a canvas, with a fixed list of exercises, one textarea per step, and no agent, no handwriting and no persistence. It had four files. An exact engine with rational arithmetic, symbolic derivatives, limits, primitives checked by differentiating the answer, and linear equations. A Lean 4 layer that fetched a public WebAssembly build of about 300 MB from a CDN and could state linear steps with `omega` and polynomial identities with `decide`, skipping limits, derivatives and integrals with an explicit note. A Spanish dictation grammar. And the page that wired them together. That prototype was never developed in this repository and has no commit history here; the deployment is the artefact that survives it.
+
+**What was built inside the window.** The repository was created on 21 December 2026 at 14:15 UTC, its first commit is at 14:17 UTC, and as of this writing it holds 44 commits up to 19:21 UTC the same day. Every commit in it falls inside the window; none predates it. Inside the event we built:
+
+- the tldraw canvas, one card per step, with the verdict and the domain on each card, and the board kept across reloads;
+- the pen: a handwritten line is rasterised, transcribed by a vision model that only transcribes, shown for the student to accept, and replaced by typeset maths in the same place;
+- the step compiler to Lean theorems with a prelude the kernel evaluates itself, covering derivatives, primitives and limits as well as identities and equations;
+- the agent loop, with tool choice, kernel-error repair bounded to two attempts, and two guards: no green card on a repaired step, and no green card on a step the student did not write;
+- the kernel runtime, rebuilt to work in a browser and served from our own origin: a wasm32 build without Mathlib with a baked Init snapshot, the threading fix that made it boot, and the measured boot numbers;
+- the Worker that serves the app, transcribes handwriting, proxies the model on Workers AI and serves the runtime from the edge;
+- thirteen engine and codegen tests plus a CI job that installs Lean and asserts the kernel accepts true steps and rejects a false one;
+- the documentation, the architecture write-up, the two recorded cuts and both Devpost drafts.
+
+**What came from the prototype.** The idea, and three algorithms rewritten for the new app rather than imported: the exact engine, the Lean layer and the dictation grammar. That is measured, not asserted: of the 250 substantive lines of the prototype's engine module, 15 appear verbatim in the current engine, which is four modules now and keeps the names of the polynomial helpers; the prototype's Lean layer and its page share no line with the current code. The canvas, the pen, the agent, the Worker, the runtime hosting, the tests and the CI did not exist before the kickoff.
 
 ### Gallery
 

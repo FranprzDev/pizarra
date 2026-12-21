@@ -45,17 +45,40 @@ For the teacher, the same mechanism produces something a chat window cannot: whi
 
 The cost matters for reach. Verification at rest is free: static files on a free tier, an engine that runs on a phone, a kernel that downloads once and stays warm, and a model that is only called to read what the student typed. When the model is unavailable, the checks keep running.
 
-## What we built during the hackathon
+## Prior work, and what was built during the event
 
-The project builds on a prototype from December 18, which already had an exact engine, a first Lean layer and Spanish dictation, on a single page with a list of steps. That prototype lives in a separate repository, written before the kickoff, untouched and not part of this entry. Everything in the submitted repository was written inside the window: its history starts on December 21 at 11:17 ART and every commit is public, so the split is verifiable. What was added during the event, and what this entry is:
+ForgeHacks requires that the project be substantially created during the hackathon, and that a project built on earlier work state clearly what was added. This is that statement, with the evidence.
 
-1. **The canvas.** The step list became a tldraw board with a custom step shape, chained from top to bottom, each step marked on its own and re-checkable when edited, and the board kept across reloads.
-2. **The pen.** A handwritten line is rasterised, transcribed by a vision model, shown for the student to accept, and replaced by a typeset card in the same place. This is what makes it usable in the way the course is actually done.
-3. **The agent.** A loop in `src/agent/agent.js`: formalize with a free model, check with the exact engine, check with the Lean kernel, repair the formalization at most twice, explain. Every call is emitted to a trace panel, so the loop is visible instead of being a spinner.
-4. **The Lean prelude.** The earlier layer only handled linear equations and identities. It now covers derivatives, primitives and limits as well, because the theorems are stated over a small integer-polynomial prelude the kernel evaluates itself.
-5. **The Worker.** Static assets, a single `POST /api/agent` route, and Workers AI bound as the credential, so no key exists in the repo or the browser.
-6. **The kernel runtime.** The WebAssembly build and its Init snapshot are served from the app's own origin through the Worker, with edge caching, so the page loads them under cross-origin isolation instead of from a public mirror.
-7. **Tests and CI.** Thirteen engine and codegen tests, plus a CI job that installs Lean with `elan` and kernel-checks the generated theorems, including a wrong step the kernel must reject.
+### What existed before the kickoff (19 December 2026, 14:00 ART)
+
+A working prototype, built by the team on 18 December and deployed at pizarra.franutn23.workers.dev. It was a single page, not a canvas: a fixed list of exercises, one textarea per step, no agent, no handwriting, no persistence. Four files, captured from that deployment on 21 December before it was replaced:
+
+- `app.js` (11.9 KB): the page, the exercise list, the step cards, the dictation wiring, the Lean button.
+- `engine.js` (27.8 KB): exact rational arithmetic with BigInt, symbolic derivatives, limits by substitution and L'Hopital, primitives checked by differentiating the answer, linear equations, and a check that a step starts where the previous one ended.
+- `lean.js` (13 KB): generated a Lean 4 file and compiled it with a public WebAssembly build fetched from `lean4-wasm.timqian.com`, about 300 MB on a cold browser with a twenty-minute ceiling. Without Mathlib it could state linear equation steps with `omega` and polynomial identities with `decide`, and it skipped limits, derivatives and integrals with an explicit note.
+- `voz.js` (9 KB): a Spanish dictation grammar that mapped speech to the engine's syntax.
+
+The prototype has no commit history in this repository, because it was never developed here. The date of 18 December is the team's record; the deployment above is the artefact that survives it.
+
+### What was built inside the window
+
+This repository was created on 21 December 2026 at 14:15 UTC. Its history begins at 14:17 UTC, and as of this writing it holds 46 commits, the last at 20:09 UTC the same day. Every commit in it falls inside the window; none predates it.
+
+| Area | What the commits did |
+| --- | --- |
+| Exact engine | rational and polynomial core, the parser, the step decisions (`369498b`, `52ff2ef`), the continuity rule that makes a true step which does not follow from the previous one say so (`f242c60`, `a3681ab`) |
+| Canvas | tldraw board with a step shape, cards chained and re-checkable, the composer, framing, the statement card (`100083c`, `bd27f83`, `72aa5ed`, `02e225d`, `6b555e0`), the board kept across reloads (`f0f73b2`) |
+| The pen | handwriting rasterised and transcribed, a line read only once the pen is up, the ink replaced by typeset maths in place (`96faba2`, `2b0fafc`, `7cd1ad5`, `ede89f5`) |
+| Agent | formalise, check, repair bounded to two attempts (`def7da4`), the guard that keeps a wrong step rejected (`46988a9`), the guard that refuses a green card on a step the student did not write (`83c6515`), tool choice with the deterministic pipeline as the fallback (`e2a9479`, `7c080e4`, `cb81b06`) |
+| Kernel runtime | served from our own origin (`a41af1e`), wasm32 build without Mathlib with a baked Init snapshot (`5c9da7d`), worker and threading fixes (`a89b17e`, `d6eb068`, `84b01c2`, `b673d06`, `761275b`), measured boot numbers (`6f586c5`) |
+| Engine verdict before the kernel | the fast verdict painted while the kernel compiles (`dca735a`) |
+| Docs, tests, CI, video | README and architecture, the submission drafts, the thirteen tests and the CI job that kernel-checks the generated theorems, the two recorded cuts (`49cab12`, `4aeba4a`, `9c3ec0c`, `5e510fe`, `dc3bccd`, `261ee72`, `d5aa63e`, `64b317f`, `7acba2a`, `4868eaa`) |
+
+### What is shared with the prototype
+
+The idea, and three algorithms that were rewritten for the new app rather than imported: the exact engine (one 27.8 KB module became four modules with a different structure), the Lean layer (a CDN iframe became a worker with a self-hosted runtime and a prelude the kernel evaluates itself), and the dictation grammar (rewritten smaller). The overlap is small enough to measure: of the 250 substantive lines of the prototype's engine module, 15 appear verbatim in the current engine, which keeps the names of the polynomial helpers; the prototype's Lean layer and its page share no line with the current code. The canvas, the pen, the agent, the Worker, the runtime hosting, the tests and the CI did not exist before the kickoff.
+
+If a judge wants to check any of this, the commit list is public and every entry above is one link away: https://github.com/FranprzDev/pizarra/commits/main
 
 ## What a judge can try
 
