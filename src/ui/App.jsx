@@ -19,6 +19,7 @@ export function App() {
   const [progress, setProgress] = useState(null);
   const [mic, setMic] = useState('off');
   const editorRef = useRef(null);
+  const [editor, setEditor] = useState(null);
   const kernelRef = useRef(null);
   const runningRef = useRef(false);
 
@@ -39,12 +40,11 @@ export function App() {
     kernelRef.current = kernel;
     setKernelState('booting');
     kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch(() => setKernelState('failed'));
-    return () => kernelRef.current = null;
+    return () => { kernelRef.current?.destroy(); kernelRef.current = null; };
   }, []);
 
   // Mirror the steps into tldraw shapes, in a chain from top to bottom.
   useEffect(() => {
-    const editor = editorRef.current;
     if (!editor) return;
     steps.forEach((step, index) => {
       const id = createShapeId(step.id);
@@ -56,7 +56,7 @@ export function App() {
         editor.updateShape({ id, type: 'step', props: { text: step.text, status: step.status, detail: step.detail, kind: step.kind, domain: step.domain } });
       }
     });
-  }, [steps]);
+  }, [steps, editor]);
 
   const patch = (id, fields) => setSteps((all) => all.map((s) => (s.id === id ? { ...s, ...fields } : s)));
 
@@ -144,9 +144,10 @@ export function App() {
         <div className="canvas">
           <Tldraw
             shapeUtils={shapeUtils}
-            onMount={(editor) => {
-              editorRef.current = editor;
-              editor.setCamera({ x: 0, y: 0, z: 0.9 });
+            onMount={(instance) => {
+              editorRef.current = instance;
+              setEditor(instance);
+              instance.setCamera({ x: 0, y: 0, z: 0.9 });
             }}
           />
           <div className="composer">

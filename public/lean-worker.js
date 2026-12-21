@@ -130,8 +130,12 @@ function start() {
         self.Module._lean_io_mark_end_initialization();
         if (self.Module._lean_init_task_manager) self.Module._lean_init_task_manager();
         if (self.Module._lean_enable_initializer_execution) self.Module._lean_enable_initializer_execution();
-        const spRes = self.Module._lean_init_search_path();
-        if ((self.Module.getValue(spRes + 7, 'i8') & 0xff) !== 0) throw new Error('lean_init_search_path failed');
+        // With an empty /lib/lean this returns an error; the snapshot supplies
+        // Init, so it is a warning, not a reason to give up.
+        try {
+          const spRes = self.Module._lean_init_search_path();
+          if ((self.Module.getValue(spRes + 7, 'i8') & 0xff) !== 0) post('stderr', { data: 'search path sin oleans' });
+        } catch (e) { /* ignore */ }
         if (self.Module._emscripten_runtime_keepalive_push) self.Module._emscripten_runtime_keepalive_push();
         moduleReady = true;
         post('worker_ready', {});

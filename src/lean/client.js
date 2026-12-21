@@ -26,7 +26,10 @@ export class LeanKernel {
     this.state = 'booting';
     this.progress = onProgress || null;
     this.ready = new Promise((resolve, reject) => {
-      const worker = new Worker(`${this.assets ? `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}` : '/lean-worker.js'}`);
+      // The worker is created from a blob: a same-origin worker script never
+      // finishes Emscripten's init here, while the same code as a blob does.
+      const workerUrl = `/lean-worker.js?assetBase=${encodeURIComponent(this.assets)}&v=${Date.now().toString(36)}`;
+      const worker = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(new URL(workerUrl, location.href).href)});`], { type: 'text/javascript' })));
       this.worker = worker;
       let snapshotTried = false;
 
@@ -85,6 +88,15 @@ export class LeanKernel {
       };
     });
     return this.ready;
+  }
+
+  /** Stop the worker; the page is going away or the exercise changed. */
+  destroy() {
+    try { this.worker?.terminate(); } catch (e) { /* ignore */ }
+    this.worker = null;
+    this.ready = null;
+    this.state = 'cold';
+    this.pending = null;
   }
 
   #markReady(resolve) {

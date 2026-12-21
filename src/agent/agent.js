@@ -165,7 +165,8 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
     verdict = 'rechazado';
     log({ tool: 'guardia', ok: false, detail: 'el paso escrito es falso: no se puede verificar una versión corregida' });
   }
-  const explanation = buildExplanation({ verdict, exact: definite && verdict === 'rechazado' ? originalExact : exact, lean, candidate, proposal });
+  const usableProposal = proposal?.paso && parses(proposal.paso) ? proposal : null;
+  const explanation = buildExplanation({ verdict, exact: definite && verdict === 'rechazado' ? originalExact : exact, lean, candidate, proposal: usableProposal });
   emit('done', { verdict });
   return { verdict, candidate, exact, lean, proposal, explanation, trace, attempts };
 }
@@ -181,6 +182,6 @@ function buildExplanation({ verdict, exact, lean, candidate, proposal }) {
   else if (verdict === 'exacto') parts.push(`El motor exacto lo confirma (${exact.message}), pero este paso queda fuera de lo que Lean puede decidir acá.`);
   else parts.push(lean?.note || exact.message || 'No pude verificarlo.');
   if (exact.domain?.length) parts.push(`Vale para x ≠ ${exact.domain.join(', ')}.`);
-  if (candidate !== proposal?.paso && proposal?.paso) parts.push(`Formalicé: ${proposal.paso}`);
+  if (candidate !== proposal?.paso && proposal?.paso && candidate === proposal.paso === false) parts.push(`Formalicé: ${proposal.paso}`);
   return parts.join(' ');
 }
