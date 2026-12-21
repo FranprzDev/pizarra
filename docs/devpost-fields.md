@@ -83,7 +83,7 @@ The rules ask that a project built on earlier work say clearly what was added du
 - thirteen engine and codegen tests plus a CI job that installs Lean and asserts the kernel accepts true steps and rejects a false one;
 - the documentation, the architecture write-up, the two recorded cuts and both Devpost drafts.
 
-**What came from the prototype.** The idea, and three algorithms rewritten for the new app rather than imported: the exact engine, the Lean layer and the dictation grammar. That is measured, not asserted: of the 250 substantive lines of the prototype's engine module, 15 appear verbatim in the current engine, which is four modules now and keeps the names of the polynomial helpers; the prototype's Lean layer and its page share no line with the current code. The canvas, the pen, the agent, the Worker, the runtime hosting, the tests and the CI did not exist before the kickoff.
+**What came from the prototype.** The idea, and three algorithms restructured for the new app: the exact engine, the Lean layer and the dictation grammar. The overlap is measurable: comparing non-comment lines of at least 12 characters, each distinct line counted once, 59 of the prototype's 475 engine lines appear verbatim in the current engine, 13 of its 204 Lean-layer lines survive (the `padd`, `pmul` and `ppow` definitions the prelude kept) and 19 of its 143 dictation lines survive (the phrase table). The prototype's page shares one line with the current UI. The canvas, the pen, the agent, the Worker, the runtime hosting, the tests and the CI did not exist before the kickoff.
 
 ### Gallery
 
