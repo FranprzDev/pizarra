@@ -102,8 +102,12 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
 
   let exact = checkExact(candidate, prev);
   log({ tool: 'motor exacto', ok: exact.ok, detail: exact.message });
+  // The engine answers in a millisecond and the kernel can take a minute on a
+  // cold browser, so its verdict is painted as soon as it exists.
+  emit('exact', { ok: exact.ok, kind: exact.kind, message: exact.message, domain: exact.domain || [] });
   if (!exact.ok && exact.kind === 'unsupported') {
     exact = checkExact(step, prev);
+    emit('exact', { ok: exact.ok, kind: exact.kind, message: exact.message, domain: exact.domain || [] });
     if (exact.ok || exact.kind !== 'unsupported') candidate = step;
   }
 

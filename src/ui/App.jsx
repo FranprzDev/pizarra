@@ -100,7 +100,20 @@ export function App() {
         prev,
         mode: exercise.mode,
         kernel: kernelRef.current,
-        onEvent: (event) => setEvents((all) => [...all, event]),
+        onEvent: (event) => {
+          // The engine's verdict lands long before the kernel's: paint it now.
+          if (event.type === 'exact') {
+            const kind = event.kind === 'discontinuo' ? 'discontinuo' : event.kind;
+            patch(id, {
+              status: kind === 'discontinuo' ? 'discontinuo' : event.ok ? 'exact' : 'fail',
+              kind,
+              detail: event.message,
+              domain: event.domain?.length ? `vale para x ≠ ${event.domain.join(', ')}` : '',
+            });
+            return;
+          }
+          setEvents((all) => [...all, event]);
+        },
       });
       // The first step of an exercise is the statement itself: nothing to prove,
       // and "fuera del alcance" would read as a failure.
