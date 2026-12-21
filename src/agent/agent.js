@@ -19,7 +19,7 @@ Reglas:
 - "límite cuando x tiende a 2 de ..." se escribe "lim x->2 ..."; "derivada de ..." se escribe "d/dx ..."; "integral de ..." se escribe "int ... dx".
 - Potencias con ^. Paréntesis explícitos cuando hacen falta.
 - Nunca cambies los números ni el sentido del paso: si el alumno escribió algo falso, el paso canónico tiene que seguir siendo falso.
-- Si el paso ya está en notación canónica, devolvelo igual.
+- Si el paso ya está en notación canónica, devolvé exactamente el mismo texto en "paso". Nunca devuelvas "N/A" ni dejes "paso" vacío.
 - No agregues explicaciones fuera del JSON.
 
 Ejemplos:
@@ -77,7 +77,11 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
       { role: 'user', content: `Paso del alumno: ${step}\nPaso anterior: ${prev || '(ninguno)'}` },
     ], fetchImpl);
     proposal = parseJson(text);
-    if (proposal?.paso && !parses(proposal.paso)) {
+    const looksEmpty = !proposal?.paso || /^(n\/?a|none|null|-)$/i.test(String(proposal.paso).trim());
+    if (looksEmpty) {
+      proposal = null;
+      log({ tool: 'formalizar', ok: true, detail: 'el paso ya está en notación canónica' });
+    } else if (proposal?.paso && !parses(proposal.paso)) {
       log({ tool: 'formalizar', ok: false, detail: `la formalización no se puede leer: ${proposal.paso}` });
       const retry = await askModel([
         { role: 'system', content: SYSTEM },
@@ -86,8 +90,11 @@ export async function verifyStep({ step, prev = null, mode = 'auto', kernel, fet
       const second = parseJson(retry);
       if (second?.paso && parses(second.paso)) proposal = second;
     }
-    log({ tool: 'formalizar', ok: Boolean(proposal?.paso && parses(proposal.paso)), detail: proposal?.paso || text.slice(0, 200) });
-    if (proposal?.paso && parses(proposal.paso)) candidate = proposal.paso;
+    if (proposal) {
+      const usable = Boolean(proposal.paso && parses(proposal.paso));
+      log({ tool: 'formalizar', ok: usable, detail: usable ? proposal.paso : String(proposal.paso || '').slice(0, 200) });
+      if (usable) candidate = proposal.paso;
+    }
   } catch (err) {
     log({ tool: 'formalizar', ok: false, detail: `sin modelo: ${err.message}` });
   }

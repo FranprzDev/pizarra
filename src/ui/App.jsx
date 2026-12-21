@@ -39,7 +39,8 @@ export function App() {
     const kernel = new LeanKernel();
     kernelRef.current = kernel;
     setKernelState('booting');
-    kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch(() => setKernelState('failed'));
+    if (typeof window !== 'undefined') window.__kernel = kernel;
+    kernel.boot((p) => setProgress(p)).then(() => setKernelState('ready')).catch((err) => { if (typeof window !== 'undefined') window.__kernelError = String(err && err.message || err); setKernelState('failed'); });
     return () => { kernelRef.current?.destroy(); kernelRef.current = null; };
   }, []);
 
@@ -122,7 +123,7 @@ export function App() {
   const selectedStep = steps.find((s) => s.id === selected) || null;
 
   return (
-    <div className="app">
+    <div className="app" style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       <header className="bar">
         <div className="brand">
           <span className="logo">Pizarra</span>
@@ -140,8 +141,8 @@ export function App() {
         </div>
       </header>
 
-      <main className="stage">
-        <div className="canvas">
+      <main className="stage" style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 380px', minHeight: 0 }}>
+        <div className="canvas" style={{ position: 'relative', minHeight: 0 }}>
           <Tldraw
             shapeUtils={shapeUtils}
             onMount={(instance) => {
@@ -163,7 +164,7 @@ export function App() {
           </div>
         </div>
 
-        <aside className="panel">
+        <aside className="panel" style={{ borderLeft: '1px solid #e5e7eb', background: '#fff', padding: '14px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="panel-head">
             <h2>Agente</h2>
             <span className="hint">{exercise.consigna}</span>
