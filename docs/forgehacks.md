@@ -47,7 +47,7 @@ The cost matters for reach. Verification at rest is free: static files on a free
 
 ## What we built during the hackathon
 
-The project builds on a prototype from December 18, which already had an exact engine, a first Lean layer and Spanish dictation, on a single page with a list of steps. What was added inside the December 19 to 27 window, and what this entry is:
+The project builds on a prototype from December 18, which already had an exact engine, a first Lean layer and Spanish dictation, on a single page with a list of steps. That prototype lives in a separate repository, written before the kickoff, untouched and not part of this entry. Everything in the submitted repository was written inside the window: its history starts on December 21 at 11:17 ART and every commit is public, so the split is verifiable. What was added during the event, and what this entry is:
 
 1. **The canvas.** The step list became a tldraw board with a custom step shape, chained from top to bottom, each step marked on its own and re-checkable when edited, and the board kept across reloads.
 2. **The pen.** A handwritten line is rasterised, transcribed by a vision model, shown for the student to accept, and replaced by a typeset card in the same place. This is what makes it usable in the way the course is actually done.

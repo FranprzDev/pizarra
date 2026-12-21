@@ -68,7 +68,7 @@ A teacher view that shows which step broke for a whole class, and coverage for t
 
 ### What was built during the event
 
-The project builds on a prototype from December 18: a list of text cards with an exact checker and a Lean button that downloaded 330 MB and proved only linear steps. What was added between December 19 and 27, and what this entry is:
+The project builds on a prototype from December 18, written before the kickoff in a separate repository that is untouched and is not part of this entry: a list of text cards with an exact checker and a Lean button that downloaded 330 MB and proved only linear steps. Everything in the submitted repository was written inside the event window: its history starts on December 21 at 11:17 ART, every commit is public and dated, and nothing in it predates the kickoff, so the split can be checked without taking our word for it. What was added during the event, and what this entry is:
 
 - the tldraw canvas, one card per step, with the verdict and the domain on each card;
 - the step compiler to Lean theorems, with the prelude and the codegen in the repo, covering derivatives, primitives and limits as well as identities and equations;
