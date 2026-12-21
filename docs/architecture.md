@@ -151,7 +151,7 @@ The rule behind the table: a failure downgrades the explanation, never the verdi
 | Operation | Measured | Notes |
 | --- | --- | --- |
 | Exact engine, four built-in exercises | 0.1 ms to 1.9 ms per exercise | `node scripts/engine-smoke.mjs`, December 21, 2026 |
-| `npm test` | 11 tests, about 110 ms | engine and codegen, no browser |
+| `npm test` | 13 tests, about 110 ms | engine and codegen, no browser |
 | Kernel boot | one download, then warm for the session | 100 MB module, 74 MB Init snapshot, 148 KB host script, all edge cached |
 | Kernel single check | reported per check as `elapsed` | one at a time, three-minute ceiling |
 | Model call | one completion per step, plus at most one repair | `temperature: 0`, `max_tokens: 400`, last 8 messages, 4000 chars each |
@@ -188,7 +188,7 @@ What it cannot do, and the code says so per step: quotient-rule derivatives (the
 
 ```
 npm install
-npm test              # 11 tests, engine and codegen, no browser
+npm test              # 13 tests, engine and codegen, no browser
 npm run test:lean     # generates the theorems and runs the real lean binary
 npm run dev           # vite
 npm run build && npx wrangler deploy

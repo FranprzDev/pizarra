@@ -55,7 +55,7 @@ The project builds on a prototype from December 18, which already had an exact e
 4. **The Lean prelude.** The earlier layer only handled linear equations and identities. It now covers derivatives, primitives and limits as well, because the theorems are stated over a small integer-polynomial prelude the kernel evaluates itself.
 5. **The Worker.** Static assets, a single `POST /api/agent` route, and Workers AI bound as the credential, so no key exists in the repo or the browser.
 6. **The kernel runtime.** The WebAssembly build and its Init snapshot are served from the app's own origin through the Worker, with edge caching, so the page loads them under cross-origin isolation instead of from a public mirror.
-7. **Tests and CI.** Eleven engine and codegen tests, plus a CI job that installs Lean with `elan` and kernel-checks the generated theorems, including a wrong step the kernel must reject.
+7. **Tests and CI.** Thirteen engine and codegen tests, plus a CI job that installs Lean with `elan` and kernel-checks the generated theorems, including a wrong step the kernel must reject.
 
 ## What a judge can try
 

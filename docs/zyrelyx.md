@@ -83,7 +83,7 @@ Cost scales because verification is static: the engine runs on the student's dev
 
 ```
 npm install
-npm test              # 11 engine and codegen tests, no browser
+npm test              # 13 engine and codegen tests, no browser
 npm run test:lean     # generates the theorems and runs the real lean binary
 npm run dev           # local canvas with the headers the kernel needs
 npm run deploy        # build plus wrangler deploy

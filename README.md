@@ -88,7 +88,7 @@ The interface is in Spanish, because the course is. The verdicts are the engine'
 npm test
 ```
 
-11 tests pass on Node 22, in about 110 ms, with no browser and no Lean. CI runs them on every push, and a second job installs Lean with `elan` and kernel-checks the generated theorems for four fixtures, including a wrong step that the kernel must reject (`npm run test:lean`).
+13 tests pass on Node 22, in about 110 ms, with no browser and no Lean. CI runs them on every push, and a second job installs Lean with `elan` and kernel-checks the generated theorems for four fixtures, including a wrong step that the kernel must reject (`npm run test:lean`).
 
 `scripts/engine-smoke.mjs` is a readable version of the same idea, one line per step:
 

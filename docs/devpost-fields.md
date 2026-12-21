@@ -75,7 +75,7 @@ The project builds on a prototype from December 18: a list of text cards with an
 - the agent loop with tools, kernel-error repair and the anti-laundering guard;
 - Spanish dictation mapped deterministically to notation;
 - the Worker that serves the app, proxies the model on Workers AI, and serves the Lean runtime from its own origin;
-- eleven engine and codegen tests plus a CI job that installs Lean and asserts the kernel accepts true steps and rejects a false one.
+- thirteen engine and codegen tests plus a CI job that installs Lean and asserts the kernel accepts true steps and rejects a false one.
 
 ### Gallery
 
