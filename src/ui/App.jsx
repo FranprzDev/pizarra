@@ -146,6 +146,7 @@ export function App() {
             shapeUtils={shapeUtils}
             onMount={(instance) => {
               editorRef.current = instance;
+              if (typeof window !== 'undefined') window.__pizarraEditor = instance;
               setEditor(instance);
               instance.setCamera({ x: 0, y: 0, z: 0.9 });
             }}
